@@ -1,0 +1,410 @@
+{
+  "framework": "IN-CCPA-2023",
+  "jurisdiction": "IN",
+  "title": "India - Consumer Protection Act, 2019 and CCPA Guidelines for Prevention and Regulation of Dark Patterns, 2023",
+  "version": "2023.1-draft",
+  "status": "DRAFT",
+  "status_note": "Draft engineering pack. Category names, definitions and Annexure references must be verified against the official Gazette text by qualified Indian counsel before publication. Summaries here are plain-language working descriptions, not legal text.",
+  "regulatory_source": "Central Consumer Protection Authority, Guidelines for Prevention and Regulation of Dark Patterns, 2023 (official Gazette notification; verify reference)",
+  "effective_date": null,
+  "last_reviewed": null,
+  "categories": [
+    {
+      "code": "FALSE_URGENCY",
+      "official_name": "False Urgency",
+      "annexure_item": 1,
+      "annexure_item_verified": false,
+      "description": "Falsely stating or implying urgency or scarcity to push a purchase or action.",
+      "legal_definition": null,
+      "guideline_reference": "Annexure 1, item 1 (to verify)",
+      "applicability_conditions": "Platforms, advertisers and sellers offering goods or services to consumers in India.",
+      "detection_indicators": [
+        "timer_reset_on_reload",
+        "scarcity_claim",
+        "urgency_language",
+        "contradictory_stock"
+      ],
+      "required_evidence": [
+        "screenshots_two_loads",
+        "timer_dom",
+        "extracted_text"
+      ],
+      "false_positive_scenarios": [
+        "Genuine sale end dates matching published terms",
+        "Live inventory that stays consistent across loads"
+      ],
+      "exceptions_and_context": [
+        "Genuine sale end dates matching published terms",
+        "Live inventory that stays consistent across loads"
+      ],
+      "base_severity": "high",
+      "human_review_requirements": "analyst",
+      "legal_review_required": false,
+      "recommended_remediation": "Remove resetting timers and unverifiable scarcity claims; show real stock or end dates only.",
+      "detector_available": true
+    },
+    {
+      "code": "BASKET_SNEAKING",
+      "official_name": "Basket Sneaking",
+      "annexure_item": 2,
+      "annexure_item_verified": false,
+      "description": "Adding items, services or charges to the cart or checkout without the consumer's explicit choice.",
+      "legal_definition": null,
+      "guideline_reference": "Annexure 1, item 2 (to verify)",
+      "applicability_conditions": "Platforms, advertisers and sellers offering goods or services to consumers in India.",
+      "detection_indicators": [
+        "prechecked_paid_addon",
+        "unrequested_cart_line"
+      ],
+      "required_evidence": [
+        "cart_lines_per_step",
+        "checkbox_state",
+        "price_breakdown"
+      ],
+      "false_positive_scenarios": [
+        "Items the user selected",
+        "Free add-ons",
+        "Mandatory statutory charges shown as such"
+      ],
+      "exceptions_and_context": [
+        "Items the user selected",
+        "Free add-ons",
+        "Mandatory statutory charges shown as such"
+      ],
+      "base_severity": "high",
+      "human_review_requirements": "analyst",
+      "legal_review_required": false,
+      "recommended_remediation": "Do not pre-select paid add-ons; add items only after an explicit user action.",
+      "detector_available": true
+    },
+    {
+      "code": "CONFIRM_SHAMING",
+      "official_name": "Confirm Shaming",
+      "annexure_item": 3,
+      "annexure_item_verified": false,
+      "description": "Using guilt, fear, ridicule or shame to steer the consumer away from declining.",
+      "legal_definition": null,
+      "guideline_reference": "Annexure 1, item 3 (to verify)",
+      "applicability_conditions": "Platforms, advertisers and sellers offering goods or services to consumers in India.",
+      "detection_indicators": [
+        "shaming_decline_label",
+        "asymmetric_choice_wording"
+      ],
+      "required_evidence": [
+        "paired_controls_screenshot",
+        "both_labels"
+      ],
+      "false_positive_scenarios": [
+        "Neutral 'No thanks'",
+        "Safety warnings"
+      ],
+      "exceptions_and_context": [
+        "Neutral 'No thanks'",
+        "Safety warnings"
+      ],
+      "base_severity": "medium",
+      "human_review_requirements": "analyst+legal_if_borderline",
+      "legal_review_required": false,
+      "recommended_remediation": "Use neutral wording for decline options with equal visual weight.",
+      "detector_available": true
+    },
+    {
+      "code": "FORCED_ACTION",
+      "official_name": "Forced Action",
+      "annexure_item": 4,
+      "annexure_item_verified": false,
+      "description": "Requiring an unrelated action (sign-up, download, sharing data) to complete the intended transaction.",
+      "legal_definition": null,
+      "guideline_reference": "Annexure 1, item 4 (to verify)",
+      "applicability_conditions": "Platforms, advertisers and sellers offering goods or services to consumers in India.",
+      "detection_indicators": [
+        "blocking_unrelated_step",
+        "excess_required_fields"
+      ],
+      "required_evidence": [
+        "step_trace",
+        "form_schema"
+      ],
+      "false_positive_scenarios": [
+        "Legally required KYC",
+        "Delivery address for physical goods"
+      ],
+      "exceptions_and_context": [
+        "Legally required KYC",
+        "Delivery address for physical goods"
+      ],
+      "base_severity": "medium",
+      "human_review_requirements": "legal",
+      "legal_review_required": true,
+      "recommended_remediation": "Make unrelated actions optional.",
+      "detector_available": false
+    },
+    {
+      "code": "SUBSCRIPTION_TRAP",
+      "official_name": "Subscription Trap",
+      "annexure_item": 5,
+      "annexure_item_verified": false,
+      "description": "Making cancellation hard, hiding it, or enrolling into paid renewals without clear disclosure.",
+      "legal_definition": null,
+      "guideline_reference": "Annexure 1, item 5 (to verify)",
+      "applicability_conditions": "Platforms, advertisers and sellers offering goods or services to consumers in India.",
+      "detection_indicators": [
+        "cancel_steps_exceed_signup",
+        "cancel_link_missing",
+        "auto_renew_prechecked",
+        "trial_requires_payment_without_disclosure"
+      ],
+      "required_evidence": [
+        "journey_traces",
+        "step_screenshots",
+        "terms_text"
+      ],
+      "false_positive_scenarios": [
+        "One retention offer with a one-click decline"
+      ],
+      "exceptions_and_context": [
+        "One retention offer with a one-click decline"
+      ],
+      "base_severity": "high",
+      "human_review_requirements": "analyst+legal",
+      "legal_review_required": false,
+      "recommended_remediation": "Offer cancellation in no more steps than sign-up; disclose renewal price and date upfront.",
+      "detector_available": true
+    },
+    {
+      "code": "INTERFACE_INTERFERENCE",
+      "official_name": "Interface Interference",
+      "annexure_item": 6,
+      "annexure_item_verified": false,
+      "description": "Manipulating the interface to highlight some information and obscure other relevant information.",
+      "legal_definition": null,
+      "guideline_reference": "Annexure 1, item 6 (to verify)",
+      "applicability_conditions": "Platforms, advertisers and sellers offering goods or services to consumers in India.",
+      "detection_indicators": [
+        "unequal_option_salience",
+        "hidden_reject_option"
+      ],
+      "required_evidence": [
+        "element_boxes",
+        "computed_styles"
+      ],
+      "false_positive_scenarios": [
+        "Ordinary primary/secondary styling where both are readable"
+      ],
+      "exceptions_and_context": [
+        "Ordinary primary/secondary styling where both are readable"
+      ],
+      "base_severity": "medium",
+      "human_review_requirements": "analyst+legal",
+      "legal_review_required": false,
+      "recommended_remediation": "Give accept and reject options comparable prominence.",
+      "detector_available": false
+    },
+    {
+      "code": "BAIT_AND_SWITCH",
+      "official_name": "Bait and Switch",
+      "annexure_item": 7,
+      "annexure_item_verified": false,
+      "description": "Advertising one outcome and delivering another.",
+      "legal_definition": null,
+      "guideline_reference": "Annexure 1, item 7 (to verify)",
+      "applicability_conditions": "Platforms, advertisers and sellers offering goods or services to consumers in India.",
+      "detection_indicators": [
+        "advertised_vs_checkout_mismatch"
+      ],
+      "required_evidence": [
+        "advertised_capture",
+        "checkout_capture"
+      ],
+      "false_positive_scenarios": [
+        "Genuine stock-out with clear notice"
+      ],
+      "exceptions_and_context": [
+        "Genuine stock-out with clear notice"
+      ],
+      "base_severity": "high",
+      "human_review_requirements": "legal",
+      "legal_review_required": true,
+      "recommended_remediation": "Honour advertised price, product and terms at checkout.",
+      "detector_available": false
+    },
+    {
+      "code": "DRIP_PRICING",
+      "official_name": "Drip Pricing",
+      "annexure_item": 8,
+      "annexure_item_verified": false,
+      "description": "Revealing mandatory price elements late in the journey or raising the price without a new consumer choice.",
+      "legal_definition": null,
+      "guideline_reference": "Annexure 1, item 8 (to verify)",
+      "applicability_conditions": "Platforms, advertisers and sellers offering goods or services to consumers in India.",
+      "detection_indicators": [
+        "late_mandatory_fee",
+        "total_increase_without_choice"
+      ],
+      "required_evidence": [
+        "price_per_step",
+        "fee_first_seen_step",
+        "screenshots"
+      ],
+      "false_positive_scenarios": [
+        "Shipping estimate shown earlier",
+        "Taxes disclosed upfront",
+        "Optional tips"
+      ],
+      "exceptions_and_context": [
+        "Shipping estimate shown earlier",
+        "Taxes disclosed upfront",
+        "Optional tips"
+      ],
+      "base_severity": "high",
+      "human_review_requirements": "analyst+legal_if_disclosed_elsewhere",
+      "legal_review_required": false,
+      "recommended_remediation": "Show all mandatory charges on the product and cart pages.",
+      "detector_available": true
+    },
+    {
+      "code": "DISGUISED_ADVERTISEMENT",
+      "official_name": "Disguised Advertisement",
+      "annexure_item": 9,
+      "annexure_item_verified": false,
+      "description": "Presenting advertisements as organic content without clear disclosure.",
+      "legal_definition": null,
+      "guideline_reference": "Annexure 1, item 9 (to verify)",
+      "applicability_conditions": "Platforms, advertisers and sellers offering goods or services to consumers in India.",
+      "detection_indicators": [
+        "unlabelled_sponsored_listing"
+      ],
+      "required_evidence": [
+        "label_region_screenshot",
+        "dom"
+      ],
+      "false_positive_scenarios": [
+        "Clearly labelled ads"
+      ],
+      "exceptions_and_context": [
+        "Clearly labelled ads"
+      ],
+      "base_severity": "medium",
+      "human_review_requirements": "analyst+legal",
+      "legal_review_required": false,
+      "recommended_remediation": "Label sponsored content clearly and close to the content.",
+      "detector_available": false
+    },
+    {
+      "code": "NAGGING",
+      "official_name": "Nagging",
+      "annexure_item": 10,
+      "annexure_item_verified": false,
+      "description": "Repeated, persistent interruptions or requests the consumer has already declined.",
+      "legal_definition": null,
+      "guideline_reference": "Annexure 1, item 10 (to verify)",
+      "applicability_conditions": "Platforms, advertisers and sellers offering goods or services to consumers in India.",
+      "detection_indicators": [
+        "repeat_prompt_after_decline"
+      ],
+      "required_evidence": [
+        "session_trace"
+      ],
+      "false_positive_scenarios": [
+        "One reminder after a reasonable interval"
+      ],
+      "exceptions_and_context": [
+        "One reminder after a reasonable interval"
+      ],
+      "base_severity": "low",
+      "human_review_requirements": "analyst",
+      "legal_review_required": false,
+      "recommended_remediation": "Respect a decline for the session; cap repeat prompts.",
+      "detector_available": false
+    },
+    {
+      "code": "TRICK_QUESTION",
+      "official_name": "Trick Question",
+      "annexure_item": 11,
+      "annexure_item_verified": false,
+      "description": "Confusing or ambiguous wording (e.g. double negatives) that misleads the consumer's choice. The brief calls this 'Trick Wording'.",
+      "legal_definition": null,
+      "guideline_reference": "Annexure 1, item 11 (to verify)",
+      "applicability_conditions": "Platforms, advertisers and sellers offering goods or services to consumers in India.",
+      "detection_indicators": [
+        "double_negative",
+        "inverted_checkbox_meaning"
+      ],
+      "required_evidence": [
+        "label_text",
+        "checkbox_state"
+      ],
+      "false_positive_scenarios": [
+        "Plain-language consent"
+      ],
+      "exceptions_and_context": [
+        "Plain-language consent"
+      ],
+      "base_severity": "medium",
+      "human_review_requirements": "legal",
+      "legal_review_required": true,
+      "recommended_remediation": "Use clear, affirmative consent wording.",
+      "detector_available": false
+    },
+    {
+      "code": "SAAS_BILLING",
+      "official_name": "SaaS Billing",
+      "annexure_item": 12,
+      "annexure_item_verified": false,
+      "description": "Generating recurring charges in SaaS subscriptions without adequate disclosure or through covert means.",
+      "legal_definition": null,
+      "guideline_reference": "Annexure 1, item 12 (to verify)",
+      "applicability_conditions": "Platforms, advertisers and sellers offering goods or services to consumers in India.",
+      "detection_indicators": [
+        "billing_frequency_mismatch",
+        "silent_upgrade",
+        "unclear_recurring_charge"
+      ],
+      "required_evidence": [
+        "pricing_capture",
+        "terms",
+        "plan_change_trace"
+      ],
+      "false_positive_scenarios": [
+        "Annual billing with total shown"
+      ],
+      "exceptions_and_context": [
+        "Annual billing with total shown"
+      ],
+      "base_severity": "high",
+      "human_review_requirements": "analyst+legal",
+      "legal_review_required": false,
+      "recommended_remediation": "Disclose billing frequency, amount and renewal clearly before payment.",
+      "detector_available": false
+    },
+    {
+      "code": "ROGUE_MALWARE",
+      "official_name": "Rogue Malware",
+      "annexure_item": 13,
+      "annexure_item_verified": false,
+      "description": "Misleading consumers into installing or downloading malicious or unwanted software.",
+      "legal_definition": null,
+      "guideline_reference": "Annexure 1, item 13 (to verify)",
+      "applicability_conditions": "Platforms, advertisers and sellers offering goods or services to consumers in India.",
+      "detection_indicators": [
+        "unexpected_download",
+        "deceptive_download_button"
+      ],
+      "required_evidence": [
+        "download_metadata",
+        "prompt_screenshot"
+      ],
+      "false_positive_scenarios": [
+        "User-initiated, labelled downloads"
+      ],
+      "exceptions_and_context": [
+        "User-initiated, labelled downloads"
+      ],
+      "base_severity": "critical",
+      "human_review_requirements": "security+legal",
+      "legal_review_required": true,
+      "recommended_remediation": "Remove deceptive download prompts; never trigger downloads without explicit user action.",
+      "detector_available": false
+    }
+  ]
+}
