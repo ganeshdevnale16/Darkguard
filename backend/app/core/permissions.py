@@ -15,7 +15,8 @@ P = [
 ]
 PERMISSIONS = frozenset(P)
 
-ALL_ORG = [p for p in P if p not in {"rules.manage"}]
+# Owners run the organisation but do not record legal assessments or close critical findings (blueprint section 4).
+ALL_ORG = [p for p in P if p not in {"rules.manage", "finding.legal_assess", "finding.close_critical"}]
 
 ROLES: dict[str, dict] = {
     "org_owner": {"name": "Organization Owner", "perms": ALL_ORG + ["rules.manage"]},

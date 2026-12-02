@@ -1,0 +1,114 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { download, get, patch, post, upload } from "../api";
+import { useAuth } from "../auth";
+import { Badge, Empty, ErrorBox, Field, Loading, Page, Success, Table, fmtDate, short, useAction, useLoad } from "../components/ui";
+
+export function Remediation() {
+  const { org, user, can } = useAuth();
+  const [mine, setMine] = useState(false);
+  const list = useLoad(() => get(`/orgs/${org!.id}/remediation-tasks${mine ? "?mine=true" : ""}`), [org?.id, mine]);
+  const a = useAction();
+  const act = (fn: () => Promise<unknown>, msg: string) => a.run(async () => { await fn(); list.reload(); }, msg);
+  return (
+    <Page title="Remediation" subtitle="Owners fix and submit; a different person approves after a passing retest (maker-checker)."
+      actions={<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />Only my tasks</label>}>
+      <ErrorBox error={a.error || list.error} />
+      <Success message={a.ok} />
+      {list.loading && !list.data ? <Loading /> : !list.data?.length ? <Empty title="No remediation tasks">Tasks appear when a verified finding is assigned.</Empty> : (
+        <Table head={["Finding", "Severity", "Fix", "Due", "Task", "Retest", "Actions"]}>
+          {list.data.map((t: any) => {
+            const overdue = t.due_date && new Date(t.due_date) < new Date() && !["approved"].includes(t.status);
+            return (
+              <tr key={t.id}>
+                <td className="td"><Link className="text-navy underline" to={`/findings/${t.finding_id}`}>{t.category_name}</Link><div className="text-xs text-slate-500"><Badge value={t.finding_status} /></div></td>
+                <td className="td"><Badge kind="severity" value={t.severity} /></td>
+                <td className="td max-w-sm text-xs">{t.recommended_fix}{t.notes && <p className="mt-1 text-slate-500">Notes: {t.notes}</p>}</td>
+                <td className={`td ${overdue ? "font-semibold text-red-700" : ""}`}>{t.due_date?.slice(0, 10) ?? "—"}{overdue && " (overdue)"}</td>
+                <td className="td"><Badge value={t.status} /></td>
+                <td className="td">{t.retest_result ? <Badge value={t.retest_result === "passed" ? "completed" : "failed"} /> : "—"}</td>
+                <td className="td space-y-1">
+                  {can("remediation.update") && ["open", "rejected"].includes(t.status) && <button className="btn-ghost w-full" onClick={() => act(() => patch(`/orgs/${org!.id}/remediation-tasks/${t.id}`, { status: "in_progress" }), "Marked in progress.")}>Start</button>}
+                  {can("remediation.update") && ["open", "in_progress", "rejected"].includes(t.status) && <>
+                    <button className="btn-ghost w-full" onClick={() => { const n = prompt("Notes on the fix"); if (n) act(() => patch(`/orgs/${org!.id}/remediation-tasks/${t.id}`, { notes: n }), "Notes saved."); }}>Add notes</button>
+                    <button className="btn w-full" onClick={() => act(() => post(`/orgs/${org!.id}/remediation-tasks/${t.id}/submit`), "Submitted for validation.")}>Submit fix</button>
+                  </>}
+                  {t.status === "submitted" && can("scan.start") && <button className="btn-ghost w-full" disabled={a.busy} onClick={() => act(() => post(`/orgs/${org!.id}/remediation-tasks/${t.id}/retest`), "Retest started; refresh to see the result.")}>Run retest</button>}
+                  {t.status === "submitted" && can("remediation.approve") && t.submitted_by !== user?.id && t.owner_id !== user?.id && <>
+                    <button className="btn w-full" disabled={t.retest_result !== "passed"} title={t.retest_result !== "passed" ? "Needs a passing retest" : ""} onClick={() => act(() => post(`/orgs/${org!.id}/remediation-tasks/${t.id}/decision`, { decision: "approve" }), "Approved; finding resolved.")}>Approve</button>
+                    <button className="btn-danger w-full" onClick={() => { const c = prompt("Why is the fix rejected?"); if (c) act(() => post(`/orgs/${org!.id}/remediation-tasks/${t.id}/decision`, { decision: "reject", comment: c }), "Rejected."); }}>Reject</button>
+                  </>}
+                </td>
+              </tr>
+            );
+          })}
+        </Table>
+      )}
+      <button className="btn-ghost" onClick={list.reload}>Refresh</button>
+    </Page>
+  );
+}
+
+const REPORT_TYPES: Record<string, string> = { executive_summary: "Executive Summary", assessment: "Dark Pattern Assessment", open_findings: "Open Findings", remediation: "Remediation", audit_trail: "Audit Trail" };
+
+export function Reports() {
+  const { org } = useAuth();
+  const list = useLoad(() => get(`/orgs/${org!.id}/reports`), [org?.id]);
+  const assets = useLoad(() => get(`/orgs/${org!.id}/assets`), [org?.id]);
+  const [f, setF] = useState({ report_type: "assessment", file_format: "pdf", asset_ids: [] as string[], date_from: "", date_to: "" });
+  const a = useAction();
+  return (
+    <Page title="Reports" subtitle="Reports separate automated observations from human-verified facts and state the rule-pack version and limitations.">
+      <form className="card grid gap-3 md:grid-cols-5" onSubmit={(e) => { e.preventDefault(); a.run(async () => {
+        const body: any = { ...f }; if (!body.date_from) delete body.date_from; if (!body.date_to) delete body.date_to;
+        await post(`/orgs/${org!.id}/reports`, body); list.reload(); }, "Report generated."); }}>
+        <Field label="Type"><select className="input" value={f.report_type} onChange={(e) => setF({ ...f, report_type: e.target.value })}>{Object.entries(REPORT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+        <Field label="Format"><select className="input" value={f.file_format} onChange={(e) => setF({ ...f, file_format: e.target.value })}><option value="pdf">PDF</option><option value="xlsx">Excel</option></select></Field>
+        <Field label="Assets"><select className="input" multiple value={f.asset_ids} onChange={(e) => setF({ ...f, asset_ids: [...e.target.selectedOptions].map((o) => o.value) })}>{(assets.data ?? []).map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+        <Field label="From"><input className="input" type="date" value={f.date_from} onChange={(e) => setF({ ...f, date_from: e.target.value })} /></Field>
+        <Field label="To"><input className="input" type="date" value={f.date_to} onChange={(e) => setF({ ...f, date_to: e.target.value })} /></Field>
+        <div className="md:col-span-5"><button className="btn" disabled={a.busy}>{a.busy ? "Generating…" : "Generate report"}</button></div>
+      </form>
+      <ErrorBox error={a.error || list.error} />
+      <Success message={a.ok} />
+      {list.loading ? <Loading /> : !list.data?.length ? <Empty title="No reports yet" /> : (
+        <Table head={["Title", "Format", "Generated", ""]}>
+          {list.data.map((r: any) => (
+            <tr key={r.id}><td className="td">{r.title}</td><td className="td uppercase">{r.file_format}</td><td className="td">{fmtDate(r.created_at)}</td>
+              <td className="td"><button className="btn-ghost" onClick={() => a.run(() => download(`/orgs/${org!.id}/reports/${r.id}/download`, `darkguard-${r.report_type}.${r.file_format}`))}>Download</button></td></tr>
+          ))}
+        </Table>
+      )}
+    </Page>
+  );
+}
+
+export function Evidence() {
+  const { org } = useAuth();
+  const findings = useLoad(() => get(`/orgs/${org!.id}/findings?limit=200`), [org?.id]);
+  const [file, setFile] = useState<File | null>(null);
+  const [fid, setFid] = useState("");
+  const [desc, setDesc] = useState("");
+  const [url, setUrl] = useState("");
+  const a = useAction();
+  return (
+    <Page title="Evidence" subtitle="Evidence is hashed (SHA-256) at capture, verified on every download, and every access is logged. Browse evidence from each finding.">
+      <form className="card grid gap-3 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (!file) return; const fd = new FormData(); fd.append("file", file); if (fid) fd.append("finding_id", fid); fd.append("description", desc); if (url) fd.append("url", url);
+        a.run(() => upload(`/orgs/${org!.id}/evidence`, fd), "Evidence uploaded and hashed."); }}>
+        <h2 className="font-semibold text-navy md:col-span-2">Upload manual evidence</h2>
+        <p className="text-xs text-slate-500 md:col-span-2">For pages that cannot be scanned automatically (e.g. marketplace pages without an API). PDF, PNG or JPEG, up to 15 MB.</p>
+        <Field label="File"><input type="file" accept="application/pdf,image/png,image/jpeg" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required /></Field>
+        <Field label="Attach to finding (optional)"><select className="input" value={fid} onChange={(e) => setFid(e.target.value)}><option value="">None</option>{(findings.data?.items ?? []).map((x: any) => <option key={x.id} value={x.id}>{short(x.id)} · {x.category_name}</option>)}</select></Field>
+        <Field label="Source URL"><input className="input" value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
+        <Field label="Description"><input className="input" value={desc} onChange={(e) => setDesc(e.target.value)} /></Field>
+        <div><button className="btn" disabled={a.busy}>Upload</button></div>
+      </form>
+      <ErrorBox error={a.error} />
+      <Success message={a.ok} />
+      <div className="card text-sm">
+        <h2 className="mb-2 font-semibold text-navy">Findings with evidence</h2>
+        {(findings.data?.items ?? []).slice(0, 50).map((x: any) => <Link key={x.id} to={`/findings/${x.id}`} className="flex gap-3 border-b border-slate-100 py-1 hover:bg-mist"><span className="font-mono">{short(x.id)}</span><span>{x.category_name}</span><span className="truncate text-slate-500">{x.url}</span></Link>)}
+      </div>
+    </Page>
+  );
+}

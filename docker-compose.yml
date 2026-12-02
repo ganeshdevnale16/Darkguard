@@ -1,0 +1,42 @@
+# Local / single-host deployment. For production use managed Postgres, Redis and S3, real secrets,
+# HTTPS in front of the frontend, and run browser workers in an isolated network (see docs/DEPLOYMENT.md).
+x-backend: &backend
+  build: ./backend
+  env_file: .env
+  depends_on: [postgres, redis]
+  volumes: [evidence:/app/var/evidence]
+
+services:
+  postgres:
+    image: postgres:16
+    environment: { POSTGRES_PASSWORD: postgres }
+    volumes: [pgdata:/var/lib/postgresql/data]
+  redis:
+    image: redis:7
+  migrate:
+    <<: *backend
+    command: sh -c "PGHOST=postgres PGUSER=postgres PGPASSWORD=postgres ./scripts/bootstrap_db.sh && alembic upgrade head"
+    restart: "no"
+  api:
+    <<: *backend
+    depends_on: [migrate]
+  worker:
+    <<: *backend
+    command: celery -A app.workers.celery_app worker -Q scans,default,celery -l info --concurrency 2
+    depends_on: [migrate]
+  beat:
+    <<: *backend
+    command: celery -A app.workers.celery_app beat -l info
+    depends_on: [migrate]
+  web:
+    build: ./frontend
+    ports: ["8080:80"]
+    depends_on: [api]
+  demo-shop:
+    profiles: ["demo"]
+    image: python:3.13-slim
+    command: python /shop/server.py --port 8765
+    volumes: ["./demo-shop:/shop:ro"]
+    ports: ["8765:8765"]
+
+volumes: { pgdata: {}, evidence: {} }
