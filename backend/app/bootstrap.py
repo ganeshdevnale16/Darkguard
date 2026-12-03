@@ -47,7 +47,11 @@ def bootstrap(admin_url: str) -> None:
                 stmt = "ALTER ROLE {} WITH LOGIN PASSWORD {}"
             else:
                 stmt = "CREATE ROLE {} LOGIN PASSWORD {}" + (" " + attrs if attrs else "")
-            conn.execute(sql.SQL(stmt).format(sql.Identifier(role), sql.Literal(pw)))
+            try:
+                conn.execute(sql.SQL(stmt).format(sql.Identifier(role), sql.Literal(pw)))
+            except psycopg.errors.InsufficientPrivilege:
+                # Role was created by another admin; keep its current password and carry on.
+                log.warning("cannot update password of existing role %s; leaving it unchanged", role)
         if not conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (db_name,)).fetchone():
             try:
                 conn.execute(sql.SQL("GRANT darkguard_owner TO CURRENT_USER"))
