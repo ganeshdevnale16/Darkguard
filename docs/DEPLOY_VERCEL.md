@@ -16,7 +16,52 @@ Browser ──► your-app.vercel.app ──(/api/* rewrite)──► darkguard-
                                                          └── S3 / R2 bucket (evidence)
 ```
 
-## What you need
+## Free trial on Render (no card)
+
+The full `render.yaml` Blueprint asks for payment because Render has no free plan for background workers. For a free trial, run everything in **one free web service** with a free **Neon** database.
+
+| Limitation of the free setup | Why it matters |
+| --- | --- |
+| The service sleeps after ~15 minutes idle; the first visit takes ~1 minute to wake | Fine for trying it out |
+| 512 MB RAM | Run one scan at a time; a big crawl may crash and need a retry |
+| No scheduled scans | Scans run when you start them |
+| Evidence is stored on the instance disk and is **wiped on every restart or redeploy** | Add a free storage bucket (Supabase Storage, or Cloudflare R2) for anything you need to keep |
+
+**Step A: free database (Neon).**
+1. Sign up at neon.tech, create a project (choose an Asia Pacific region close to your Render region), and copy the **connection string**. It looks like `postgresql://neondb_owner:XXXX@ep-....neon.tech/neondb?sslmode=require`.
+2. Choose three passwords using **only letters and digits** (so they need no escaping in URLs): `pw1`, `pw2`, `pw3`.
+
+**Step B: free web service on Render.** Either:
+- **New → Blueprint**, select the repo, and set the Blueprint file path to `render-free.yaml`; or
+- **New → Web Service**, select the repo, Language **Docker**, Root Directory `backend`, Instance type **Free**, Health Check Path `/api/health`.
+
+Set these environment variables (the Blueprint prompts for them):
+
+| Key | Value |
+| --- | --- |
+| `DG_ENV` | `production` |
+| `DG_CELERY_EAGER` | `true` (scans run inside the API; no worker needed) |
+| `DG_AUTO_MIGRATE` | `true` (creates roles and tables on start; no Shell needed) |
+| `DG_COOKIE_SECURE` | `true` |
+| `DG_ENFORCE_MFA` | `true` |
+| `DG_JWT_SECRET` | 48+ random characters |
+| `DG_SECRETS_KEY` | output of `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` (keep a copy) |
+| `DG_DATABASE_ADMIN_URL` | the Neon connection string from Step A |
+| `DG_DATABASE_OWNER_URL` | `postgresql+psycopg://darkguard_owner:pw1@<neon-host>/neondb?sslmode=require` |
+| `DG_DATABASE_URL` | `postgresql+psycopg://darkguard_app:pw2@<neon-host>/neondb?sslmode=require` |
+| `DG_DATABASE_SYSTEM_URL` | `postgresql+psycopg://darkguard_system:pw3@<neon-host>/neondb?sslmode=require` |
+
+`<neon-host>` is the part after `@` and before `/neondb` in the Neon string (for example `ep-cool-name-123456.ap-southeast-1.aws.neon.tech`).
+
+Optional, to keep evidence across restarts: `DG_EVIDENCE_BACKEND=s3`, `DG_S3_BUCKET`, `DG_S3_REGION`, `DG_S3_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` from Supabase Storage (S3 connection settings) or Cloudflare R2.
+
+**Step C.** Deploy. In the Render logs you should see `roles and database neondb ready` and `migrations applied`, then `https://<your-service>.onrender.com/api/health` returns `{"status":"ok"}`.
+
+**Step D.** Continue with [Step 2](#step-2-point-the-frontend-at-your-backend) (edit `frontend/vercel.json`) and [Step 3](#step-3-deploy-the-frontend-on-vercel) (Vercel) below.
+
+When you outgrow the trial, move to the full setup (Step 1) by turning `DG_CELERY_EAGER` off and adding the worker and scheduler.
+
+## What you need (full setup)
 
 - A GitHub account with this repo, plus a Vercel account and a Render account (or another container host)
 - A Postgres 16 database whose admin user can create roles. Render, Neon, Supabase and AWS RDS all allow this.

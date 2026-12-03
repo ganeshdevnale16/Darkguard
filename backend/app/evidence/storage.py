@@ -24,7 +24,12 @@ def _s3():
 
     s = get_settings()
     # endpoint_url lets S3-compatible stores (Cloudflare R2, MinIO, Backblaze B2) be used.
-    return boto3.client("s3", region_name=s.s3_region, endpoint_url=s.s3_endpoint_url or None)
+    if s.s3_endpoint_url:
+        from botocore.config import Config
+
+        return boto3.client("s3", region_name=s.s3_region or "auto", endpoint_url=s.s3_endpoint_url,
+                            config=Config(s3={"addressing_style": "path"}))
+    return boto3.client("s3", region_name=s.s3_region)
 
 
 def _key(org_id, scan_id, evidence_id) -> str:

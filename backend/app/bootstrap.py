@@ -1,0 +1,88 @@
+"""Database bootstrap + migrations, runnable inside the container (no local tools or host shell needed).
+
+    python -m app.bootstrap
+
+Uses DG_DATABASE_ADMIN_URL (the provider's admin connection string, e.g. from Neon or Render) to create the
+three DarkGuard roles with passwords taken from DG_DATABASE_URL / DG_DATABASE_OWNER_URL /
+DG_DATABASE_SYSTEM_URL, prepares the database, then runs Alembic migrations as the owner role.
+Safe to run on every start: every step is idempotent.
+"""
+import logging
+import os
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+import psycopg
+from psycopg import sql
+
+from app.core.config import get_settings
+
+log = logging.getLogger("darkguard.bootstrap")
+
+
+def _plain(url: str) -> str:
+    """SQLAlchemy URL -> libpq URL."""
+    return url.replace("postgresql+psycopg://", "postgresql://", 1)
+
+
+def _password(url: str) -> str:
+    return unquote(urlsplit(url).password or "")
+
+
+def bootstrap(admin_url: str) -> None:
+    s = get_settings()
+    roles = {
+        "darkguard_owner": (_password(s.database_owner_url), ""),
+        "darkguard_app": (_password(s.database_url), "NOSUPERUSER NOBYPASSRLS"),
+        "darkguard_system": (_password(s.database_system_url), "NOSUPERUSER NOBYPASSRLS"),
+    }
+    db_name = urlsplit(_plain(s.database_url)).path.lstrip("/") or "darkguard"
+    with psycopg.connect(_plain(admin_url), autocommit=True) as conn:
+        for role, (pw, attrs) in roles.items():
+            if not pw:
+                raise SystemExit(f"no password in the connection URL for {role}")
+            exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone()
+            if exists:  # only the password can be changed by a non-superuser admin
+                stmt = "ALTER ROLE {} WITH LOGIN PASSWORD {}"
+            else:
+                stmt = "CREATE ROLE {} LOGIN PASSWORD {}" + (" " + attrs if attrs else "")
+            conn.execute(sql.SQL(stmt).format(sql.Identifier(role), sql.Literal(pw)))
+        if not conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (db_name,)).fetchone():
+            try:
+                conn.execute(sql.SQL("GRANT darkguard_owner TO CURRENT_USER"))
+            except psycopg.Error:
+                pass
+            conn.execute(sql.SQL("CREATE DATABASE {} OWNER darkguard_owner").format(sql.Identifier(db_name)))
+    target = urlsplit(_plain(admin_url))._replace(path="/" + db_name).geturl()
+    with psycopg.connect(target, autocommit=True) as conn:
+        conn.execute(sql.SQL("GRANT CONNECT, CREATE ON DATABASE {} TO darkguard_owner").format(sql.Identifier(db_name)))
+        conn.execute("GRANT USAGE, CREATE ON SCHEMA public TO darkguard_owner")
+        conn.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO darkguard_app, darkguard_system")
+                     .format(sql.Identifier(db_name)))
+    log.info("roles and database %s ready", db_name)
+
+
+def migrate() -> None:
+    from alembic import command
+    from alembic.config import Config
+
+    root = Path(__file__).resolve().parents[1]
+    cfg = Config(str(root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(root / "migrations"))
+    command.upgrade(cfg, "head")
+    log.info("migrations applied")
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    admin = os.environ.get("DG_DATABASE_ADMIN_URL")
+    if admin:
+        bootstrap(admin)
+    else:
+        log.info("DG_DATABASE_ADMIN_URL not set; assuming roles already exist")
+    migrate()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

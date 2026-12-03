@@ -10,5 +10,5 @@ COPY . .
 RUN useradd --create-home --uid 10001 darkguard && mkdir -p /app/var && chown -R darkguard /app/var
 USER darkguard
 EXPOSE 8000
-# PORT is set by most container hosts (Render, Railway, Fly); 8000 locally. The API sits behind a trusted proxy.
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips '*'"]
+# PORT is set by most hosts (Render, Railway, Fly); 8000 locally. See scripts/start.sh.
+CMD ["./scripts/start.sh"]
