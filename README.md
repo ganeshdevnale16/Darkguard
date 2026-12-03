@@ -106,7 +106,7 @@ API docs are served at http://localhost:8000/api/docs.
 
 ### Hosting (Vercel + container backend)
 
-The frontend deploys to Vercel; the backend (API, workers, Chromium) needs a container host. Step-by-step guide: [`docs/DEPLOY_VERCEL.md`](docs/DEPLOY_VERCEL.md). It uses `frontend/vercel.json` and the Render Blueprints `render.yaml` (free) and `render-full.yaml` (paid).
+The frontend deploys to Vercel; the backend (API, workers, Chromium) needs a container host. Quick steps: [`docs/DEPLOY_STEPS.md`](docs/DEPLOY_STEPS.md). Full guide: [`docs/DEPLOY_VERCEL.md`](docs/DEPLOY_VERCEL.md). It uses `frontend/vercel.json` and the Render Blueprints `render.yaml` (free) and `render-full.yaml` (paid).
 
 ### Docker
 
