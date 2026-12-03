@@ -79,9 +79,9 @@ def apply_retention() -> int:
             if s.evidence_backend == "local":
                 Path(s.evidence_dir, ev.storage_key).unlink(missing_ok=True)
             else:
-                import boto3
+                from app.evidence.storage import _s3
 
-                boto3.client("s3", region_name=s.s3_region).delete_object(Bucket=s.s3_bucket, Key=ev.storage_key)
+                _s3().delete_object(Bucket=s.s3_bucket, Key=ev.storage_key)
             ev.meta = {**ev.meta, "deleted_at": now.isoformat(), "tombstone_sha256": ev.sha256}
             ev.storage_key = "deleted"
             audit.record(db, audit.SYSTEM, "evidence.retention_deleted", org_id=org_id, resource_type="evidence",

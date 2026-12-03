@@ -19,6 +19,14 @@ class IntegrityError(Exception):
     pass
 
 
+def _s3():
+    import boto3
+
+    s = get_settings()
+    # endpoint_url lets S3-compatible stores (Cloudflare R2, MinIO, Backblaze B2) be used.
+    return boto3.client("s3", region_name=s.s3_region, endpoint_url=s.s3_endpoint_url or None)
+
+
 def _key(org_id, scan_id, evidence_id) -> str:
     return f"{org_id}/{scan_id or 'manual'}/{evidence_id}"
 
@@ -26,10 +34,8 @@ def _key(org_id, scan_id, evidence_id) -> str:
 def _put(key: str, data: bytes, content_type: str) -> None:
     s = get_settings()
     if s.evidence_backend == "s3":
-        import boto3
-
-        boto3.client("s3", region_name=s.s3_region).put_object(
-            Bucket=s.s3_bucket, Key=key, Body=data, ContentType=content_type, ServerSideEncryption="aws:kms")
+        extra = {"ServerSideEncryption": "aws:kms"} if not s.s3_endpoint_url else {}
+        _s3().put_object(Bucket=s.s3_bucket, Key=key, Body=data, ContentType=content_type, **extra)
         return
     path = Path(s.evidence_dir) / key
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -39,9 +45,7 @@ def _put(key: str, data: bytes, content_type: str) -> None:
 def _get(key: str) -> bytes:
     s = get_settings()
     if s.evidence_backend == "s3":
-        import boto3
-
-        return boto3.client("s3", region_name=s.s3_region).get_object(Bucket=s.s3_bucket, Key=key)["Body"].read()
+        return _s3().get_object(Bucket=s.s3_bucket, Key=key)["Body"].read()
     return (Path(s.evidence_dir) / key).read_bytes()
 
 

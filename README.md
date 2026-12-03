@@ -56,7 +56,7 @@ backend/
 demo-shop/     deliberately deceptive local test site (demo data) with a "fixed" mode for retests
 ```
 
-Three Postgres roles: `darkguard_owner` runs migrations, `darkguard_app` serves requests and is subject to RLS, and `darkguard_system` (BYPASSRLS) is used only by the scheduler and retention jobs.
+Three Postgres roles: `darkguard_owner` runs migrations, `darkguard_app` serves requests and is subject to RLS, and `darkguard_system` is used only by the scheduler and retention jobs. It reads across tenants through dedicated RLS policies, so no superuser or BYPASSRLS privilege is needed (this works on managed Postgres).
 
 ## Run locally
 
@@ -104,6 +104,10 @@ cd backend && celery -A app.workers.celery_app beat -l info
 
 API docs are served at http://localhost:8000/api/docs.
 
+### Hosting (Vercel + container backend)
+
+The frontend deploys to Vercel; the backend (API, workers, Chromium) needs a container host. Step-by-step guide: [`docs/DEPLOY_VERCEL.md`](docs/DEPLOY_VERCEL.md). It uses `frontend/vercel.json` and the Render Blueprint `render.yaml`.
+
 ### Docker
 
 `docker-compose.yml` defines postgres, redis, migrate, api, worker, beat and web (plus `demo-shop` under the `demo` profile). Copy `.env.example` to `.env` and fill in the secrets first. These images were not built in the environment where this release was written (no Docker daemon there), so treat the first `docker compose up --build` as unverified.
@@ -114,7 +118,7 @@ API docs are served at http://localhost:8000/api/docs.
 cd backend && python -m pytest -q
 ```
 
-The suite creates a `darkguard_test` database through the real migration (RLS included) and runs real Chromium scans against the demo shop. It currently has 49 passing tests.
+The suite creates a `darkguard_test` database through the real migration (RLS included) and runs real Chromium scans against the demo shop. It currently has 51 passing tests.
 
 ## AI providers
 

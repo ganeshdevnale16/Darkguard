@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     evidence_dir: str = "var/evidence"
     s3_bucket: str | None = None
     s3_region: str | None = None
+    s3_endpoint_url: str | None = None  # for S3-compatible stores (R2, MinIO); empty = AWS S3
 
     chromium_path: str | None = None
     scan_max_pages: int = 25
