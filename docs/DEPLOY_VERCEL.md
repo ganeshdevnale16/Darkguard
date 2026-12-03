@@ -18,7 +18,7 @@ Browser ──► your-app.vercel.app ──(/api/* rewrite)──► darkguard-
 
 ## Free trial on Render (no card)
 
-The full `render.yaml` Blueprint asks for payment because Render has no free plan for background workers. For a free trial, run everything in **one free web service** with a free **Neon** database.
+The repo's default `render.yaml` is this free setup. The paid `render-full.yaml` asks for payment because Render has no free plan for background workers. The free setup runs everything in **one free web service** with a free **Neon** database.
 
 | Limitation of the free setup | Why it matters |
 | --- | --- |
@@ -32,7 +32,7 @@ The full `render.yaml` Blueprint asks for payment because Render has no free pla
 2. Choose three passwords using **only letters and digits** (so they need no escaping in URLs): `pw1`, `pw2`, `pw3`.
 
 **Step B: free web service on Render.** Either:
-- **New → Blueprint**, select the repo, and set the Blueprint file path to `render-free.yaml`; or
+- **New → Blueprint**, select the repo (it uses `render.yaml`, the free setup, automatically); or
 - **New → Web Service**, select the repo, Language **Docker**, Root Directory `backend`, Instance type **Free**, Health Check Path `/api/health`.
 
 Set these environment variables (the Blueprint prompts for them):
@@ -69,7 +69,7 @@ When you outgrow the trial, move to the full setup (Step 1) by turning `DG_CELER
 
 ## Step 1: deploy the backend on Render
 
-1. In Render choose **New → Blueprint**, pick this repository, and Render reads `render.yaml`. It creates `darkguard-api` (web), `darkguard-worker`, `darkguard-scheduler`, `darkguard-redis` and the `darkguard-db` Postgres database.
+1. In Render choose **New → Blueprint**, pick this repository, and Render reads the file path you give. Set it to `render-full.yaml` for this paid setup. It creates `darkguard-api` (web), `darkguard-worker`, `darkguard-scheduler`, `darkguard-redis` and the `darkguard-db` Postgres database.
 2. When Render asks for the `sync: false` values, generate the secrets first:
 
 ```bash

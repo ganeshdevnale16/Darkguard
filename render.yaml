@@ -1,62 +1,37 @@
-# Render Blueprint for the DarkGuard backend (API + Celery worker + scheduler + Redis + Postgres).
-# The React frontend is deployed separately on Vercel (see docs/DEPLOY_VERCEL.md).
-# Values marked sync:false are entered in the Render dashboard when you apply the Blueprint.
+# DEFAULT = FREE TRIAL setup for Render (Render uses render.yaml automatically): one free web service, no workers, no paid add-ons.
+# Scans run inside the API process (DG_CELERY_EAGER=true); the database is set up automatically
+# on start (DG_AUTO_MIGRATE=true) using a free Neon Postgres. See docs/DEPLOY_VERCEL.md
+# ("Free trial on Render"). Limits: the instance sleeps when idle, has 512 MB RAM (one scan at a
+# time), no scheduled scans, and evidence is stored on the instance's disk, which is wiped on
+# restart/redeploy unless you add an S3 / R2 / Supabase Storage bucket.
 services:
   - type: web
     name: darkguard-api
     runtime: docker
+    plan: free
     rootDir: backend
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
-    envVars: &env
+    envVars:
       - key: DG_ENV
         value: production
+      - key: DG_CELERY_EAGER
+        value: "true"
+      - key: DG_AUTO_MIGRATE
+        value: "true"
       - key: DG_COOKIE_SECURE
         value: "true"
       - key: DG_ENFORCE_MFA
         value: "true"
-      - key: DG_EVIDENCE_BACKEND
-        value: s3
       - key: DG_JWT_SECRET
         generateValue: true
-      - key: DG_REDIS_URL
-        fromService: { type: keyvalue, name: darkguard-redis, property: connectionString }
-      - key: DG_SECRETS_KEY          # Fernet key: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+      - key: DG_SECRETS_KEY            # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
         sync: false
-      - key: DG_DATABASE_URL         # postgresql+psycopg://darkguard_app:<pw>@<host>:5432/darkguard?sslmode=require
+      - key: DG_DATABASE_ADMIN_URL     # Neon connection string, e.g. postgresql://neondb_owner:...@ep-...neon.tech/neondb?sslmode=require
         sync: false
-      - key: DG_DATABASE_OWNER_URL
+      - key: DG_DATABASE_URL           # postgresql+psycopg://darkguard_app:<pw2>@<neon-host>/neondb?sslmode=require
         sync: false
-      - key: DG_DATABASE_SYSTEM_URL
+      - key: DG_DATABASE_OWNER_URL     # postgresql+psycopg://darkguard_owner:<pw1>@<neon-host>/neondb?sslmode=require
         sync: false
-      - key: DG_S3_BUCKET
+      - key: DG_DATABASE_SYSTEM_URL    # postgresql+psycopg://darkguard_system:<pw3>@<neon-host>/neondb?sslmode=require
         sync: false
-      - key: DG_S3_REGION
-        sync: false
-      - key: DG_S3_ENDPOINT_URL      # leave empty for AWS S3; set for Cloudflare R2 / MinIO
-        sync: false
-      - key: AWS_ACCESS_KEY_ID
-        sync: false
-      - key: AWS_SECRET_ACCESS_KEY
-        sync: false
-  - type: worker
-    name: darkguard-worker
-    runtime: docker
-    rootDir: backend
-    dockerfilePath: ./Dockerfile
-    dockerCommand: celery -A app.workers.celery_app worker -Q scans,default,celery -l info --concurrency 2
-    envVars: *env
-  - type: worker
-    name: darkguard-scheduler
-    runtime: docker
-    rootDir: backend
-    dockerfilePath: ./Dockerfile
-    dockerCommand: celery -A app.workers.celery_app beat -l info
-    envVars: *env
-  - type: keyvalue
-    name: darkguard-redis
-    ipAllowList: []
-
-databases:
-  - name: darkguard-db
-    databaseName: darkguard
