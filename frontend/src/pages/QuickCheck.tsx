@@ -23,11 +23,12 @@ const RESULT_STYLE: Record<string, string> = {
   not_found: "bg-slate-200 text-slate-700",
   found: "bg-green-100 text-green-800",
   review: "bg-amber-100 text-amber-800",
+  none_seen: "bg-emerald-100 text-emerald-800",
   not_checked: "bg-slate-100 text-slate-600",
 };
 const RESULT_TEXT: Record<string, string> = {
   match: "matches", partial: "partly matches", mismatch: "different on page", not_found: "not on page",
-  found: "found", review: "needs review", not_checked: "not checked",
+  found: "found", review: "needs review", not_checked: "not checked", none_seen: "none seen",
 };
 
 function Result({ value }: { value: string }) {

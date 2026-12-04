@@ -145,7 +145,7 @@ def test_block_page_and_review_signals(client, tmp_path, monkeypatch):
 
     sig = review_signals("Sale starts in 11 Hrs : 35 Min : 49 Sec Hot Deal 87% 1,999 ₹268 +₹9 Protect Promise Fee")
     assert sig["extra_fees"]["result"] == "review" and sig["countdown"]["result"] == "review", sig
-    assert review_signals("Plain product ₹499")["extra_fees"]["result"] == "found"
+    assert review_signals("Plain product ₹499")["extra_fees"]["result"] == "none_seen"
     cod = review_signals("A charge of ₹79 is applied to all orders of ₹1199 and below. ₹99 extra charges for all COD orders.")
     assert len(cod["extra_fees"]["matches"]) == 2, cod
 

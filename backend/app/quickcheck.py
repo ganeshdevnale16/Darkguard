@@ -66,11 +66,11 @@ def review_signals(text: str) -> dict:
     out = {}
     fees = sorted({_norm(m.group(0))[:80] for m in FEE_RE.finditer(text)})[:5]
     out["extra_fees"] = {"label": "Extra fees shown apart from the price (possible drip pricing; confirm at checkout)",
-                         "result": "review" if fees else "found", "matches": fees,
+                         "result": "review" if fees else "none_seen", "matches": fees,
                          "detail": "" if fees else "no separate fee wording on the page"}
     timers = sorted({_norm(m.group(0))[:80] for m in COUNTDOWN_RE.finditer(text)})[:5]
     out["countdown"] = {"label": "Countdown or sale timer (possible false urgency; check whether it resets)",
-                        "result": "review" if timers else "found", "matches": timers,
+                        "result": "review" if timers else "none_seen", "matches": timers,
                         "detail": "" if timers else "no countdown wording on the page"}
     return out
 
