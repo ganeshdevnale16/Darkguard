@@ -17,6 +17,7 @@ celery.conf.update(
     task_routes={"darkguard.run_scan": {"queue": "scans"}},
     beat_schedule={
         "scheduled-scans": {"task": "darkguard.enqueue_scheduled_scans", "schedule": crontab(minute=7)},
+        "marketplace-sync": {"task": "darkguard.sync_marketplaces", "schedule": crontab(minute=27)},
         "overdue-remediation": {"task": "darkguard.flag_overdue_remediation", "schedule": crontab(minute=17, hour="*/6")},
         "evidence-retention": {"task": "darkguard.apply_retention", "schedule": crontab(minute=37, hour=2)},
     },
@@ -35,6 +36,13 @@ def sync_marketplace(org_id: str, connection_id: str):
     from app.marketplaces.service import sync_connection
 
     return sync_connection(org_id, connection_id)
+
+
+@celery.task(name="darkguard.sync_marketplaces")
+def sync_marketplaces():
+    from app.workers.schedules import sync_due_marketplaces
+
+    return sync_due_marketplaces()
 
 
 @celery.task(name="darkguard.enqueue_scheduled_scans")

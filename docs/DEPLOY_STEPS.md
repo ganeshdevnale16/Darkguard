@@ -120,3 +120,18 @@ time), runs no scheduled scans, and wipes evidence files on restart unless you a
 | `DG_SECRETS_KEY must be set in production` | Add `DG_SECRETS_KEY` (any long random string) |
 | `could not translate host name` | The Neon string was cut off when pasting; copy it again in full |
 | Build fails at `npm` or `pip` | Send the red lines from the build log |
+
+## Automatic monitoring (no clicks)
+
+Once set up, DarkGuard checks everything on its own and you only read reports:
+
+1. **Your website:** add it in Assets, verify it (DNS, file or meta tag), set **Scan frequency** to daily/weekly. Run one
+   scan from a template (e.g. home → product → cart); the scheduled scans repeat that journey. Without a template the
+   scheduled scan crawls up to 10 pages.
+2. **Your marketplace seller accounts (Amazon SP-API, Flipkart Seller API, Shopify, WooCommerce):** connect them in
+   Marketplaces with the official API credentials. Every connected account is re-synced and re-checked once a day.
+3. **Results:** new findings show on the dashboard and in Notifications; download reports from Reports.
+
+The free Render plan sleeps after 15 minutes without visits, and the scheduler only runs while it is awake. Keep it awake
+with a free uptime monitor (e.g. UptimeRobot) that opens `https://<your-app>.onrender.com/api/health` every 10 minutes,
+or use the paid setup (`render-full.yaml`) with a Celery beat worker.

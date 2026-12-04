@@ -137,8 +137,11 @@ def test_auto_extract(client):
     assert {"mrp", "net_quantity", "manufacturer", "country_of_origin"} <= missing
 
 
-def test_block_page_and_review_signals(client, tmp_path):
+def test_block_page_and_review_signals(client, tmp_path, monkeypatch):
+    from app import quickcheck
     from app.quickcheck import review_signals
+
+    monkeypatch.setattr(quickcheck, "BUSY_WAIT_S", 0)
 
     sig = review_signals("Sale starts in 11 Hrs : 35 Min : 49 Sec Hot Deal 87% 1,999 ₹268 +₹9 Protect Promise Fee")
     assert sig["extra_fees"]["result"] == "review" and sig["countdown"]["result"] == "review", sig

@@ -7,6 +7,7 @@ the SSRF guard applies. Use a verified asset and full journeys for checkout / su
 """
 import json
 import re
+import time
 import urllib.robotparser
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
@@ -59,6 +60,9 @@ def review_signals(text: str) -> dict:
                         "result": "review" if timers else "found", "matches": timers,
                         "detail": "" if timers else "no countdown wording on the page"}
     return out
+
+
+BUSY_RETRIES, BUSY_WAIT_S = 2, 10
 
 
 class QuickCheckRefused(Exception):
@@ -409,8 +413,17 @@ def run_quick_check(db: Session, org_id, user_id, url: str, product: dict, use_a
 
     notes = [why]
     try:
-        result = JourneyRunner([host], max_seconds=120, nav_timeout_ms=45000).run(
-            [{"name": "quick_check", "steps": [{"action": "goto", "url": url, "label": "Product page"}]}])
+        for attempt in range(BUSY_RETRIES + 1):
+            try:
+                result = JourneyRunner([host], max_seconds=120, nav_timeout_ms=45000).run(
+                    [{"name": "quick_check", "steps": [{"action": "goto", "url": url, "label": "Product page"}]}])
+                break
+            except ManualIntervention as e:
+                # A "busy, retry in a few seconds" page: wait as the site asks and try again (a couple of times only).
+                if "busy/waiting page" not in str(e) or attempt == BUSY_RETRIES:
+                    raise
+                notes.append(f"site busy, waited {BUSY_WAIT_S}s and retried")
+                time.sleep(BUSY_WAIT_S)
     except (ManualIntervention, BlockedTarget) as e:
         scan.state, scan.failure_code = "needs_manual_intervention", "blocked"
         scan.failure_reason = f"{str(e)[:400]}. {PASTE_HINT}"

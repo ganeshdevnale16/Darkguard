@@ -28,6 +28,8 @@ BOT_WALL_RE = re.compile(r"(captcha|verify (that )?you are (a )?human|are you a 
                          r"checking your browser|cf-challenge|bot detection|not a robot|automated access|"
                          r"request (was )?blocked|looks like all of india is here|retry in \d+\s*s|"
                          r"too many requests|please (wait|try again) (a moment|later)|you have been blocked)", re.I)
+BUSY_RE = re.compile(r"(looks like all of india is here|retry in \d+\s*s|too many requests|please (wait|try again) "
+                     r"(a moment|later))", re.I)
 SENSITIVE_SELECTORS = ("input[type=password]", "input[autocomplete^='cc-']", "input[name*=card i]", "input[name*=cvv i]",
                        "input[name*=otp i]", "input[type=email]", "input[type=tel]", "input[name*=aadhaar i]",
                        "input[name*=pan i]")
@@ -123,6 +125,8 @@ class JourneyRunner:
             pass
         data = page.evaluate(EXTRACT_JS)
         if BOT_WALL_RE.search(data.get("text", "")[:3000]) or BOT_WALL_RE.search(data.get("title", "")):
+            if BUSY_RE.search(data.get("text", "")[:3000]):
+                raise ManualIntervention(f"the site showed a busy/waiting page at {page.url} instead of the content")
             raise ManualIntervention(f"bot protection or CAPTCHA at {page.url}; DarkGuard does not bypass it")
         if data.get("timers"):
             # Re-load to see whether countdown timers reset (a false-urgency signal).

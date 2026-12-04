@@ -115,3 +115,13 @@ if _static and (_static / "index.html").is_file():
         if full_path and candidate.is_file() and _static.resolve() in candidate.parents:
             return FileResponse(candidate)
         return FileResponse(_static / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.on_event("startup")
+def _start_scheduler():
+    # Single-service deploys (DG_CELERY_EAGER) have no Celery beat: run scheduled scans and marketplace syncs in-process.
+    s = get_settings()
+    if s.celery_eager and s.env != "test":
+        from app.workers.schedules import start_in_process_scheduler
+
+        start_in_process_scheduler()
