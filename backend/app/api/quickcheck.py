@@ -11,7 +11,13 @@ from app.api.deps import OrgContext, get_db, require
 from app.api.findings import finding_out
 from app.core import audit
 from app.models import Finding, ScanJob
-from app.quickcheck import FIELDS, QuickCheckRefused, run_pasted_check, run_quick_check
+from app.quickcheck import (
+    FIELDS,
+    QuickCheckRefused,
+    extract_details,
+    run_pasted_check,
+    run_quick_check,
+)
 from app.scanner.ssrf import BlockedTarget
 
 router = APIRouter(tags=["quick-check"])
@@ -74,6 +80,7 @@ def create(body: QuickCheckIn, ctx: OrgContext = Depends(require("scan.start")),
 @router.post("/orgs/{org_id}/quick-checks/pasted", status_code=201)
 async def create_pasted(url: str = Form(...), page_text: str = Form(...), product: str = Form("{}"),
                         attest: bool = Form(False), use_ai: bool = Form(True), screenshot: UploadFile | None = File(None),
+                        title: str | None = Form(None), via: str = Form("pasted"),
                         ctx: OrgContext = Depends(require("scan.start")), db: Session = Depends(get_db)):
     """For sites that block automated visits (Amazon, Flipkart, ...): the user copies the page text from their own
     browser and attaches a screenshot; DarkGuard runs the same comparison and checks on it."""
@@ -91,12 +98,26 @@ async def create_pasted(url: str = Form(...), page_text: str = Form(...), produc
         if len(shot) > 15 * 1024 * 1024:
             raise HTTPException(413, "screenshot is too large (max 15 MB)")
     try:
-        scan = run_pasted_check(db, ctx.org_id, ctx.user_id, url, details, page_text, shot or None, use_ai)
+        scan = run_pasted_check(db, ctx.org_id, ctx.user_id, url, details, page_text, shot or None, use_ai,
+                                title=(title or "")[:500] or None, via="extension" if via == "extension" else "pasted")
     except QuickCheckRefused as e:
         raise HTTPException(422, str(e))
     audit.record(db, ctx.audit, "quick_check.run", org_id=ctx.org_id, resource_type="scan", resource_id=scan.id,
-                 after={"url": scan.config.get("url"), "mode": "pasted", "screenshot": bool(shot), "attested": True})
+                 after={"url": scan.config.get("url"), "mode": scan.config.get("mode"), "screenshot": bool(shot), "attested": True})
     return _out(db, scan, full=True)
+
+
+class ExtractIn(BaseModel):
+    page_text: str = Field(min_length=1, max_length=300_000)
+    title: str | None = Field(default=None, max_length=500)
+    use_ai: bool = True
+
+
+@router.post("/orgs/{org_id}/quick-checks/extract")
+def extract(body: ExtractIn, ctx: OrgContext = Depends(require("scan.start")), db: Session = Depends(get_db)):
+    """Product details found in pasted page text, to pre-fill the Quick Check form."""
+    found = extract_details(db, ctx.org_id, body.page_text, body.title, body.use_ai)
+    return {k: v for k, v in found.items() if k in FIELDS}
 
 
 @router.get("/orgs/{org_id}/quick-checks")

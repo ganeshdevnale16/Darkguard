@@ -50,6 +50,12 @@ Ctrl+C, paste into *Page text*, attach a screenshot (Win+Shift+S), fill the deta
 quoted proof and dark-pattern checks; the text and screenshot are stored as hashed evidence marked "supplied by
 the user". The long ad link is cleaned to `amazon.in/dp/<ASIN>`.
 
+**One-click with the browser extension (best for Amazon / Flipkart / Meesho):** Quick Check → *Browser extension* →
+Set up → download, unzip, `chrome://extensions` → Developer mode → Load unpacked → *Create setup code* → paste it into
+the extension. Then on any product page: DarkGuard icon → tick → **Check with DarkGuard**. No details need to be
+typed: DarkGuard reads name, brand, MRP, price, net quantity, manufacturer, origin and seller from the page (AI if
+set up, rules otherwise), quotes each one, and flags missing mandatory declarations.
+
 ## B. The demo workspace (about 10 minutes)
 
 Switch the organization picker to **★ DeskNest Retail (Demo)**. A gold banner marks it as sample data.

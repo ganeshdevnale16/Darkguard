@@ -37,6 +37,47 @@ function Result({ value }: { value: string }) {
 const BLOCKING = /(^|\.)(amazon\.[a-z.]+|flipkart\.com|meesho\.com|myntra\.com|nykaa\.com|ajio\.com|jiomart\.com)$/i;
 const hostOf = (u: string) => { try { return new URL(u).hostname; } catch { return ""; } };
 
+function ExtensionSetup() {
+  const { org, user, can } = useAuth();
+  const [code, setCode] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const a = useAction();
+  const create = () => a.run(async () => {
+    const r = await post<{ key: string }>(`/orgs/${org!.id}/api-keys`, {
+      name: `Browser extension (${user?.email ?? "user"})`.slice(0, 100), scopes: ["scan.start", "finding.view"], expires_in_days: 365,
+    });
+    const json = JSON.stringify({ u: window.location.origin, o: org!.id, k: r.key, n: org!.name });
+    setCode(btoa(unescape(encodeURIComponent(json))));
+  });
+  return (
+    <div className="card space-y-2 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><b className="text-navy">Browser extension: check any page in one click</b> <span className="text-slate-500">(Amazon, Flipkart, Meesho and any other site you can open)</span></div>
+        <button type="button" className="btn-ghost" onClick={() => setOpen(!open)}>{open ? "Hide" : "Set up"}</button>
+      </div>
+      {open && (
+        <ol className="list-decimal space-y-2 pl-5">
+          <li><a className="font-medium text-navy underline" href="/darkguard-extension.zip" download>Download the extension</a> and unzip it.</li>
+          <li>In Chrome open <code>chrome://extensions</code> (Edge: <code>edge://extensions</code>), switch on <b>Developer mode</b>, click <b>Load unpacked</b> and choose the <code>darkguard-extension</code> folder. Pin it to the toolbar.</li>
+          <li>
+            {can("apikey.manage") ? <button type="button" className="btn" disabled={a.busy} onClick={create}>Create setup code</button>
+              : <span>Ask an organization owner or admin to create a setup code for you (it needs an API key).</span>}
+            {code && (
+              <div className="mt-2 space-y-1">
+                <textarea className="input h-20 font-mono text-xs" readOnly value={code} onFocus={(e) => e.target.select()} />
+                <button type="button" className="btn-ghost" onClick={() => navigator.clipboard?.writeText(code)}>Copy</button>
+                <p className="text-xs text-slate-500">Shown once. It holds an API key for this organization (valid 1 year; revoke it in Users &amp; Access). Do not share it.</p>
+              </div>
+            )}
+            <ErrorBox error={a.error} />
+          </li>
+          <li>Click the DarkGuard icon in Chrome and paste the setup code. Then open any product page, click the icon, tick the box and press <b>Check with DarkGuard</b>. The result opens here.</li>
+        </ol>
+      )}
+    </div>
+  );
+}
+
 export function QuickChecks() {
   const { org, can } = useAuth();
   const nav = useNavigate();
@@ -51,6 +92,14 @@ export function QuickChecks() {
   const [pageText, setPageText] = useState("");
   const [shot, setShot] = useState<File | null>(null);
   const a = useAction();
+  const fill = useAction();
+  const [filled, setFilled] = useState<Record<string, string>>({});
+  const autofill = () => fill.run(async () => {
+    const r = await post<Record<string, { value: string; source: string }>>(`/orgs/${org!.id}/quick-checks/extract`, { page_text: pageText, use_ai: useAi });
+    const vals = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.value.replace(/,/g, k === "mrp" || k === "selling_price" ? "" : ",")]));
+    setProduct((p) => ({ ...p, ...vals }));
+    setFilled(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.source])));
+  }, "Details filled in from the page text. Check them and change anything that is wrong.");
   const marketplace = BLOCKING.test(hostOf(url));
   useEffect(() => { if (marketplace && !touchedMode) setMode("pasted"); }, [marketplace, touchedMode]);
   const submit = (e: React.FormEvent) => {
@@ -74,6 +123,7 @@ export function QuickChecks() {
   };
   return (
     <Page title="Quick Check" subtitle="Paste any product page link and the details the product should show. DarkGuard opens that one page, compares it with your details and looks for dark patterns. Every result comes with proof: the quoted page text and a hashed screenshot.">
+      {can("scan.start") && <ExtensionSetup />}
       {can("scan.start") && (
         <form className="card space-y-4" onSubmit={submit}>
           <Field label="Product page link" hint="One public page, e.g. https://store.example.com/product/laptop-stand. Only this page is opened: no clicks, logins or forms.">
@@ -96,6 +146,12 @@ export function QuickChecks() {
               <Field label="Page text">
                 <textarea className="input h-40 text-xs" required value={pageText} onChange={(e) => setPageText(e.target.value)} placeholder="Paste the whole page text here" />
               </Field>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className="btn-ghost" disabled={fill.busy || pageText.length < 40} onClick={autofill}>{fill.busy ? "Reading…" : "Auto-fill details from page text"}</button>
+                <span className="text-xs text-slate-500">Optional: leave details empty and DarkGuard lists what the page declares and what is missing.</span>
+              </div>
+              <ErrorBox error={fill.error} />
+              {fill.ok && <p className="text-xs text-green-700">{fill.ok}</p>}
               <Field label="Screenshot (PNG, JPEG, WebP or PDF; recommended as proof)">
                 <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" onChange={(e) => setShot(e.target.files?.[0] ?? null)} />
               </Field>
@@ -105,7 +161,7 @@ export function QuickChecks() {
             <div className="mb-2 text-sm font-medium text-navy">What the page should show <span className="font-normal text-slate-500">(fill what you know; empty fields are skipped)</span></div>
             <div className="grid gap-3 md:grid-cols-3">
               {FIELDS.map(([k, label, ph]) => (
-                <Field key={k} label={label}>
+                <Field key={k} label={filled[k] ? `${label} · from page (${filled[k] === "ai" ? "AI" : "rules"})` : label}>
                   <input className="input" placeholder={ph} value={product[k] ?? ""} onChange={(e) => setProduct((p) => ({ ...p, [k]: e.target.value }))} />
                 </Field>
               ))}
@@ -131,7 +187,7 @@ export function QuickChecks() {
             {list.data.map((c) => (
               <tr key={c.id} className="hover:bg-mist">
                 <td className="td"><Link className="font-mono text-navy hover:underline" to={`/quick-check/${c.id}`}>{short(c.id)}</Link></td>
-                <td className="td max-w-xs truncate">{c.url}{c.mode === "pasted" && <span className="ml-1 text-xs text-slate-500">(pasted)</span>}</td>
+                <td className="td max-w-xs truncate">{c.url}{c.mode !== "browser" && <span className="ml-1 text-xs text-slate-500">({c.mode})</span>}</td>
                 <td className="td">{c.product_name ?? "—"}</td>
                 <td className="td"><Badge value={c.state} /></td>
                 <td className="td">{c.summary.match + c.summary.partial}</td>
@@ -167,13 +223,29 @@ export function QuickCheckDetail() {
       actions={<Link className="btn-ghost" to="/quick-check">New check</Link>}>
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <Badge value={c.state} /> <span>Checked {fmtDate(c.finished_at ?? c.created_at)}</span>
-        <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{c.mode === "pasted" ? "page text and screenshot supplied by the user" : "page opened by DarkGuard"}</span>
+        <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{c.mode === "pasted" ? "page text and screenshot supplied by the user" : c.mode === "extension" ? "sent from the user's browser (extension)" : "page opened by DarkGuard"}</span>
         {r.title && <span className="text-slate-500">Page title: {r.title}</span>}
       </div>
       {c.failure_reason && (
         <div className="card space-y-2 border-amber-300 bg-amber-50 text-sm">
           <p>{c.failure_reason}</p>
-          {c.mode !== "pasted" && <Link className="btn" to={`/quick-check?mode=pasted&url=${encodeURIComponent(c.url)}`}>Check this link by pasting the page</Link>}
+          {c.mode === "browser" && <Link className="btn" to={`/quick-check?mode=pasted&url=${encodeURIComponent(c.url)}`}>Check this link by pasting the page</Link>}
+        </div>
+      )}
+      {!!r.extracted?.length && (
+        <div className="card">
+          <h2 className="mb-2 font-semibold text-navy">Details found on the page</h2>
+          <Table head={["Detail", "On the page", "Proof", "Read by"]}>
+            {r.extracted.map((f: any) => (
+              <tr key={f.field} className="align-top">
+                <td className="td font-medium">{f.label}</td>
+                <td className="td">{f.status === "missing" ? <span className="inline-block rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">missing</span> : f.value}</td>
+                <td className="td text-xs">{f.quote ? <q>{f.quote}</q> : <span className="text-slate-500">{f.note}</span>}</td>
+                <td className="td text-xs">{f.source === "ai" ? "AI (quote checked on page)" : f.source === "rules" ? "rules" : "—"}</td>
+              </tr>
+            ))}
+          </Table>
+          <p className="mt-2 text-xs text-slate-500">"Missing" means the declaration was not found in the captured page text. It may be shown elsewhere (e.g. in an image or on the pack); a reviewer confirms.</p>
         </div>
       )}
       {!!r.fields?.length && (
@@ -239,9 +311,9 @@ export function QuickCheckDetail() {
         )}
       </div>
       <div className="card text-sm">
-        <h2 className="mb-2 font-semibold text-navy">{c.mode === "pasted" ? "Screenshot (uploaded as evidence)" : "Screenshot (evidence)"}</h2>
+        <h2 className="mb-2 font-semibold text-navy">{c.mode !== "browser" ? "Screenshot (uploaded as evidence)" : "Screenshot (evidence)"}</h2>
         {shot ? <img src={shot} alt="Captured product page" className="max-h-[48rem] rounded border border-slate-200" /> : <p className="text-slate-500">{shotId ? "Loading…" : "No screenshot."}</p>}
-        <p className="mt-2 text-xs text-slate-500">{c.mode === "pasted" ? "The pasted text, the screenshot and this report" : "Screenshot, page HTML and this report"} are stored as SHA-256 hashed evidence (see Evidence).</p>
+        <p className="mt-2 text-xs text-slate-500">{c.mode !== "browser" ? "The page text, the screenshot and this report" : "Screenshot, page HTML and this report"} are stored as SHA-256 hashed evidence (see Evidence).</p>
         {!!c.notes?.length && <ul className="mt-2 list-disc pl-5 text-xs text-slate-500">{c.notes.map((n: string, i: number) => <li key={i}>{n}</li>)}</ul>}
       </div>
       </>)}

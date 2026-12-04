@@ -101,3 +101,37 @@ def test_pasted_page_check(client):
     r = u.c.post(f"/api/v1/orgs/{org}/quick-checks/pasted", data=data,
                  files={"screenshot": ("x.exe", b"MZ" + b"0" * 20, "application/octet-stream")}, headers=u.h())
     assert r.status_code == 422
+
+
+AMAZON_TEXT = """Skip to main content Delivering to Pune 411001 Update location All Search Amazon.in
+FORIDA Foldable Laptop Stand, Aluminium, Heat Dissipation Visit the FORIDA Store 4.1 out of 5 stars
+Limited time deal -53% ₹949 M.R.P.: ₹1,999 Inclusive of all taxes Only 2 left in stock.
+Sold by RetailHub India and Fulfilled by Amazon.
+Product information Brand ‎FORIDA Colour ‎Silver Manufacturer ‎: ‎FORIDA Enterprises, New Delhi 110020
+Country of Origin ‎: ‎India Item Weight 450 g Net Quantity ‎1.0 Count ASIN B0G93D3WYN"""
+
+
+def test_auto_extract(client):
+    from app.quickcheck import extract_rules
+
+    f = extract_rules(AMAZON_TEXT, "Amazon.in: FORIDA Foldable Laptop Stand, Aluminium, Heat Dissipation : Computers")
+    assert f["mrp"]["value"] == "1,999" and f["selling_price"]["value"] == "949"
+    assert f["country_of_origin"]["value"] == "India"
+    assert f["manufacturer"]["value"].startswith("FORIDA Enterprises")
+    assert f["brand"]["value"] == "FORIDA" and f["seller"]["value"] == "RetailHub India"
+    assert f["net_quantity"]["value"].startswith("1.0 Count")
+    assert f["name"]["value"].startswith("FORIDA Foldable Laptop Stand")
+
+    u = register(client, "Extractor")
+    org = make_org(u, "Extract Org")
+    r = u.post(f"/orgs/{org}/quick-checks/extract", {"page_text": AMAZON_TEXT, "use_ai": False})
+    assert r.status_code == 200 and r.json()["mrp"]["value"] == "1,999", r.text
+    # a check with no details entered still reports what the page declares (and what is missing)
+    r = u.c.post(f"/api/v1/orgs/{org}/quick-checks/pasted", headers=u.h(), data={
+        "url": "https://www.amazon.in/dp/B0G93D3WYN", "page_text": "Super Stand ₹499 only today. Grab it now!",
+        "attest": "true", "use_ai": "false", "via": "extension", "title": "Super Stand"})
+    assert r.status_code == 201, r.text
+    rep = r.json()["report"]
+    assert r.json()["mode"] == "extension"
+    missing = {x["field"] for x in rep["extracted"] if x["status"] == "missing"}
+    assert {"mrp", "net_quantity", "manufacturer", "country_of_origin"} <= missing

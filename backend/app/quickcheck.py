@@ -47,7 +47,7 @@ class QuickCheckRefused(Exception):
 
 # ---------------------------------------------------------------- helpers
 def _norm(s: str) -> str:
-    return re.sub(r"\s+", " ", s or "").strip()
+    return re.sub(r"\s+", " ", re.sub(r"[\u200e\u200f\u200b\ufeff]", "", s or "")).strip()
 
 
 def _num(s) -> float | None:
@@ -190,6 +190,106 @@ def ai_compare(db: Session, org_id, scan_id, product: dict, text: str) -> dict |
     return {"run_id": str(run_id) if run_id else None, **out}
 
 
+# ---------------------------------------------------------------- auto-extract
+INVISIBLE = re.compile(r"[\u200e\u200f\u200b\u00a0\ufeff]")
+STOP = (r"(?=\s+(?:and\s+|&\s+)?(?:country of origin|manufacturer|packer|importer|item (?:weight|model)|net (?:qty|quantity)|asin|"
+        r"generic name|best sellers|customer reviews|date first|included components|item part|brand|model|"
+        r"sold by|ships from|fulfilled by|mrp|m\.r\.p|price|colour|color|material|special feature|"
+        r"\d+ days|returns?|visit the)\b|[|;\n]|$)")
+RULES = {
+    "manufacturer": re.compile(r"\b(?:manufacturer|manufactured by|marketed by|packer|importer)\s*[:\-]?\s*:?\s*(.{3,140}?)" + STOP, re.I),
+    "brand": re.compile(r"\bbrand\s*[:\-]?\s*:?\s*([A-Za-z0-9&'.\- ]{2,40}?)" + STOP, re.I),
+    "seller": re.compile(r"\bsold by\s*[:\-]?\s*([A-Za-z0-9&'.,\- ]{2,60}?)" + STOP, re.I),
+    "net_quantity": re.compile(r"\bnet\s*(?:qty|quantity|wt|weight|content)\.?\s*[:\-]?\s*:?\s*(.{1,30}?)" + STOP, re.I),
+    "fssai_licence": re.compile(r"fssai[^0-9]{0,40}(\d{14})", re.I),
+}
+MANDATORY = {"mrp", "net_quantity", "manufacturer", "country_of_origin"}
+
+
+def _clean_title(title: str | None) -> str | None:
+    if not title:
+        return None
+    t = re.sub(r"^(amazon\.[a-z.]+|flipkart\.com|buy)\s*[:|\-]\s*", "", title.strip(), flags=re.I)
+    t = re.split(r"\s+[:|]\s+|\s+-\s+(?:buy|shop|online)", t, flags=re.I)[0]
+    return t.strip()[:200] or None
+
+
+def extract_rules(text: str, title: str | None = None) -> dict:
+    text = INVISIBLE.sub(" ", text)
+    out = {}
+
+    def put(field, value, start, end):
+        value = _norm(value).strip(" :-,.")
+        if value:
+            out[field] = {"value": value[:200], "quote": _quote(text, start, end, 50), "source": "rules"}
+
+    if (name := _clean_title(title)) and (pos := _find(text, name[:60])):
+        put("name", name, *pos)
+    elif name:
+        out["name"] = {"value": name, "quote": f"page title: {title}", "source": "rules"}
+    if m := MRP_RE.search(text):
+        put("mrp", f"{_num(m.group(1)):,.0f}", m.start(), m.end())
+    mrp_val = _num(out["mrp"]["value"]) if "mrp" in out else None
+    for m in AMOUNT_RE.finditer(text):
+        v = _num(m.group(1))
+        if v and (mrp_val is None or abs(v - mrp_val) > 0.5):
+            put("selling_price", f"{v:,.0f}", m.start(), m.end())
+            break
+    if m := ORIGIN_RE.search(text):
+        words = m.group(1).split()
+        put("country_of_origin", " ".join(words if words[0].lower() in TWO_WORD_PREFIX else words[:1]), m.start(), m.end())
+    if "brand" not in out and (m := re.search(r"visit the ([A-Za-z0-9&' .-]{2,40}?) store", text, re.I)):
+        put("brand", m.group(1), m.start(), m.end())
+    for field, rx in RULES.items():
+        if field not in out and (m := rx.search(text)):
+            put(field, m.group(1), m.start(), m.end())
+    return out
+
+
+EXTRACT_SCHEMA = {
+    "type": "object",
+    "properties": {k: {"type": "object", "properties": {"value": {"type": "string"}, "page_quote": {"type": "string"}},
+                       "required": ["value", "page_quote"], "additionalProperties": False} for k in FIELDS},
+    "required": list(FIELDS), "additionalProperties": False,
+}
+
+
+def extract_details(db: Session, org_id, text: str, title: str | None = None, use_ai: bool = True,
+                    scan_id=None) -> dict:
+    """Product details found on the page: AI (when configured; each value must be backed by a quote that is really
+    on the page) with rule-based extraction as fallback."""
+    found = extract_rules(text, title)
+    if not use_ai:
+        return found
+    system = ("Extract product details from the text of a product web page. " + INJECTION_RULES + " For each field "
+              "give the value exactly as the page states it and page_quote: a short passage (max 200 characters) "
+              "copied exactly from the page text that shows it. If the page does not state a field, use empty "
+              "strings. Amounts: digits only, no currency sign. mrp is the maximum retail price; selling_price is the "
+              "price the customer pays now.")
+    user = json.dumps({"fields": FIELDS, "page_title": title, "page_text": text[:15000]}, ensure_ascii=False)
+    out, _ = run_json(db, org_id, purpose="classification", prompt_id="quick_check_extract", prompt_version="1",
+                      system=system, user=user, schema=EXTRACT_SCHEMA, scan_id=scan_id)
+    if not out:
+        return found
+    flat = _norm(INVISIBLE.sub(" ", text)).lower()
+    for k, v in out.items():
+        val, q = _norm(v.get("value", "")), _norm(v.get("page_quote", ""))
+        if val and q and q.lower() in flat:  # proof rule: only quotes that are really on the page count
+            found[k] = {"value": val[:200], "quote": q, "source": "ai"}
+    return found
+
+
+def extracted_rows(found: dict) -> list[dict]:
+    rows = []
+    for k, label in FIELDS.items():
+        if k in found:
+            rows.append({"field": k, "label": label, **found[k], "status": "found"})
+        elif k in MANDATORY:
+            rows.append({"field": k, "label": label, "value": None, "quote": None, "source": None,
+                         "status": "missing", "note": "required declaration not found on the page"})
+    return rows
+
+
 def _asset_for(db: Session, org_id, url: str, user_id) -> DigitalAsset:
     host = normalise_host(url)
     own = db.scalar(select(DigitalAsset).where(DigitalAsset.org_id == org_id, DigitalAsset.identifier == host,
@@ -243,9 +343,10 @@ def _finish(db, scan: ScanJob, asset, caps, *, text: str, links: list[str], titl
             source: str) -> ScanJob:
     detections, dnotes = detect(caps)
     diff = persist(db, scan, detections, use_ai=use_ai)
+    found = extract_details(db, scan.org_id, text, title, use_ai, scan.id)
     report = {
         "url": url, "title": title, "source": source, "screenshot_evidence_id": screenshot_id,
-        "dom_evidence_id": dom_id, "fields": compare(product, text),
+        "dom_evidence_id": dom_id, "fields": compare(product, text), "extracted": extracted_rows(found),
         "label_checks": run_label_checks(LABEL_CHECKS, text, links, {}),
         "ai": ai_compare(db, scan.org_id, scan.id, product, text) if use_ai else None,
         "checked_at": datetime.now(UTC).isoformat(),
@@ -321,7 +422,8 @@ SHOT_TYPES = {b"\x89PNG": "image/png", b"\xff\xd8\xff": "image/jpeg", b"RIFF": "
 
 
 def run_pasted_check(db: Session, org_id, user_id, url: str, product: dict, page_text: str,
-                     screenshot: bytes | None = None, use_ai: bool = True) -> ScanJob:
+                     screenshot: bytes | None = None, use_ai: bool = True, title: str | None = None,
+                     via: str = "pasted") -> ScanJob:
     """Same checks on page text the user copied from their own browser (for sites that block automated visits).
     The text and the user's screenshot are stored as hashed evidence marked as supplied by the user."""
     url = clean_url(url) if re.match(r"^https?://", url.strip(), re.I) else ""
@@ -336,8 +438,10 @@ def run_pasted_check(db: Session, org_id, user_id, url: str, product: dict, page
         if not shot_type:
             raise QuickCheckRefused("the screenshot must be a PNG, JPEG, WebP image or a PDF")
     asset = _asset_for(db, org_id, url, user_id)
-    scan = _new_scan(db, org_id, asset, user_id, url, product, use_ai, "pasted")
-    meta = {"supplied_by": str(user_id), "how": "copied by the user from their own browser"}
+    scan = _new_scan(db, org_id, asset, user_id, url, product, use_ai, via)
+    how = ("sent by the DarkGuard browser extension from the user's own browser" if via == "extension"
+           else "copied by the user from their own browser")
+    meta = {"supplied_by": str(user_id), "how": how}
     txt_ev = storage.store(db, org_id=org_id, scan_id=scan.id, evidence_type="extracted_text", source="manual_upload",
                            data=page_text.encode(), content_type="text/plain; charset=utf-8", url=url, meta=meta,
                            captured_by=user_id)
@@ -352,7 +456,7 @@ def run_pasted_check(db: Session, org_id, user_id, url: str, product: dict, page
     ids = [str(e.id) for e in (shot_ev, txt_ev) if e]
     caps = [Capture(0, "Product page (pasted)", "quick_check", url,
                     {"text": text, "prices": [], "controls": [], "checkboxes": [], "timers": [], "links": []}, ids, None)]
-    notes = ["page text supplied by the user from their own browser" + ("" if screenshot else "; no screenshot attached")]
-    return _finish(db, scan, asset, caps, text=text, links=[], title=None, url=url,
+    notes = [how + ("" if screenshot else "; no screenshot attached")]
+    return _finish(db, scan, asset, caps, text=text, links=[], title=title, url=url,
                    screenshot_id=str(shot_ev.id) if shot_ev and shot_type != "application/pdf" else None,
-                   dom_id=None, product=product, use_ai=use_ai, user_id=user_id, notes=notes, source="pasted")
+                   dom_id=None, product=product, use_ai=use_ai, user_id=user_id, notes=notes, source=via)
