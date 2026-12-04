@@ -83,6 +83,31 @@ def test_demo_workspace_lifecycle(client):
     assert bad.status_code == 422, bad.text
     assert u.post(f"/orgs/{org}/scans", {"asset_id": mk_asset["id"], "use_ai": False}).status_code == 422  # no SKUs
 
+    # a workspace made before a demo-data update gets the newer SKUs on the next page load
+    import uuid
+
+    from sqlalchemy import delete, select
+
+    from app.core.db import scoped_session
+    from app.models import MarketplaceListing
+
+    with scoped_session(org) as db:
+        db.execute(delete(MarketplaceListing).where(MarketplaceListing.connection_id == uuid.UUID(meesho["id"]),
+                                                    MarketplaceListing.external_id == "MSH-77817"))
+        row = db.scalar(select(MarketplaceListing).where(MarketplaceListing.connection_id == uuid.UUID(meesho["id"]),
+                                                         MarketplaceListing.external_id == "MSH-77815"))
+        row.description = "old text"
+    assert u.get(f"/orgs/{org}/assets").status_code == 200
+    rows = {x["external_id"]: x for x in u.get(f"/orgs/{org}/marketplace-connections/{meesho['id']}/listings").json()}
+    assert "MSH-77817" in rows and rows["MSH-77815"]["description"] != "old text"
+
+    # evidence register lists screenshots, listing captures and uploads with their linked findings
+    ev = u.get(f"/orgs/{org}/evidence?limit=20").json()
+    assert ev["total"] > 0 and ev["items"] and "screenshot_full" in ev["types"], ev.get("types")
+    shots = u.get(f"/orgs/{org}/evidence?evidence_type=screenshot_full&linked=yes").json()
+    assert shots["items"] and all(i["evidence_type"] == "screenshot_full" and i["findings"] for i in shots["items"])
+    assert u.get(f"/orgs/{org}/evidence?q=MSH-77812").json()["total"] >= 1
+
     # Quick Check in the demo workspace never opens live sites and never fails
     for link in ("https://www.flipkart.com/some-product/p/itm123", "https://www.amazon.in/dp/B0G93D3WYN",
                  "https://www.meesho.com/x/p/1", "https://www.dailyobjects.com/anything"):

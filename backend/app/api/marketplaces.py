@@ -10,7 +10,11 @@ from app.api.deps import OrgContext, get_db, require
 from app.core import audit
 from app.core.crypto import decrypt_json, encrypt_json
 from app.marketplaces.connectors import CONNECTORS, ConnectorError
-from app.marketplaces.service import connector_for, sync_connection
+from app.marketplaces.service import (
+    connector_for,
+    ensure_demo_accounts,
+    sync_connection,
+)
 from app.models import MarketplaceConnection, MarketplaceListing
 from app.services import plans
 
@@ -52,6 +56,7 @@ def _conn(db, ctx, cid) -> MarketplaceConnection:
 
 @router.get("/orgs/{org_id}/marketplace-connections")
 def list_connections(ctx: OrgContext = Depends(require("dashboard.view")), db: Session = Depends(get_db)):
+    ensure_demo_accounts(db, ctx.org_id)
     return [conn_out(c) for c in db.scalars(select(MarketplaceConnection).where(
         MarketplaceConnection.org_id == ctx.org_id).order_by(MarketplaceConnection.created_at))]
 
@@ -149,7 +154,9 @@ def sync(cid: uuid.UUID, ctx: OrgContext = Depends(require("scan.start")), db: S
 @router.get("/orgs/{org_id}/marketplace-connections/{cid}/listings")
 def listings(cid: uuid.UUID, ctx: OrgContext = Depends(require("finding.view")), db: Session = Depends(get_db),
              q: str | None = None):
-    _conn(db, ctx, cid)
+    c = _conn(db, ctx, cid)
+    if (c.settings or {}).get("demo"):
+        ensure_demo_accounts(db, ctx.org_id)
     query = select(MarketplaceListing).where(MarketplaceListing.connection_id == cid)
     if q:
         like = f"%{q.strip()[:100]}%"

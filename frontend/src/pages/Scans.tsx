@@ -241,10 +241,10 @@ function CheckTree({ tree, selected, onChange, useAi, title }: { tree: CheckCate
 /** SKUs of a connected marketplace account: search, tick individual SKUs or all matching ones. */
 function SkuPicker({ orgId, connId, selected, onChange }: { orgId: string; connId: string; selected: string[]; onChange: (v: string[]) => void }) {
   const [q, setQ] = useState("");
-  const [term, setTerm] = useState("");
-  useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 250); return () => clearTimeout(t); }, [q]);
-  const list = useLoad<Listing[]>(() => get(`/orgs/${orgId}/marketplace-connections/${connId}/listings${qs({ q: term || undefined })}`), [orgId, connId, term]);
-  const rows = list.data ?? [];
+  const list = useLoad<Listing[]>(() => get(`/orgs/${orgId}/marketplace-connections/${connId}/listings`), [orgId, connId]);
+  const term = q.trim().toLowerCase();
+  // Filters as you type (SKU, title or price).
+  const rows = (list.data ?? []).filter((r) => !term || `${r.external_id} ${r.title} ${r.price ?? ""}`.toLowerCase().includes(term));
   const sel = new Set(selected);
   const shown = rows.map((r) => r.id);
   const nShown = shown.filter((id) => sel.has(id)).length;
@@ -257,7 +257,8 @@ function SkuPicker({ orgId, connId, selected, onChange }: { orgId: string; connI
     <div className="space-y-2">
       <div className="flex flex-wrap items-end gap-2">
         <Field label="SKUs from the connected account"><input className="input w-72" placeholder="Search SKU or title" value={q} onChange={(e) => setQ(e.target.value)} /></Field>
-        <span className="pb-2 text-xs text-slate-500">{selected.length} selected{rows.some((r) => r.demo) && " · demo data"}</span>
+        <span className="pb-2 text-xs text-slate-500">{selected.length} selected · {rows.length} of {(list.data ?? []).length} shown{rows.some((r) => r.demo) && " · demo data"}</span>
+        {selected.length > 0 && <button type="button" className="pb-2 text-xs text-navy hover:underline" onClick={() => onChange([])}>Clear selection</button>}
         <Link className="ml-auto pb-2 text-xs text-navy hover:underline" to="/marketplaces">Sync listings</Link>
       </div>
       <ErrorBox error={list.error} onRetry={list.reload} />

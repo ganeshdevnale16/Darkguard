@@ -3,7 +3,7 @@ text-based detectors (False Urgency) on listing content. Listing content is sell
 import json
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.core import audit
 from app.core.crypto import decrypt_json
@@ -178,3 +178,49 @@ def run_listing_scan(org_id, scan_id) -> str:
                          org_id=org_id, resource_type="finding", resource_id=fid)
         _notify_results(db, scan, scan.diff)
         return scan.state
+
+
+def ensure_demo_accounts(db, org_id) -> bool:
+    """Demo workspaces only: adds any demo marketplace account, SKU or SKU text that is newer than the workspace
+    (workspaces created before a demo-data update). Returns True when something changed."""
+    from app.demo import listings as demo_listings
+    from app.models import Organization
+
+    org = db.get(Organization, org_id)
+    if not org or not org.is_demo:
+        return False
+    # Two page loads can top up at the same time; serialise them per workspace (lock ends with the transaction).
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"demo-topup:{org_id}"})
+    changed = False
+    conns = {c.marketplace: c for c in db.scalars(select(MarketplaceConnection).where(
+        MarketplaceConnection.org_id == org_id)) if (c.settings or {}).get("demo")}
+    for market, (label, _short, method) in demo_listings.MARKETS.items():
+        conn = conns.get(market)
+        if not conn:
+            conn = MarketplaceConnection(org_id=org_id, marketplace=market, display_name=label,
+                                         integration_method=method, settings={"demo": True},
+                                         permission_scopes=["listings:read"], authorization_status="verified",
+                                         health="ok", last_sync_at=datetime.now(UTC))
+            db.add(conn)
+            db.flush()
+        rows = {r.external_id: r for r in db.scalars(select(MarketplaceListing).where(
+            MarketplaceListing.connection_id == conn.id))}
+        to_check = []
+        for it in demo_listings.as_listings(market):
+            row = rows.get(it.external_id)
+            if row and row.description == it.description and row.title == it.title:
+                continue
+            if not row:
+                row = MarketplaceListing(org_id=org_id, connection_id=conn.id, external_id=it.external_id,
+                                         title=it.title)
+                db.add(row)
+            row.title, row.description, row.price, row.mrp, row.url = it.title, it.description, it.price, it.mrp, it.url
+            row.raw = {**(row.raw or {}), **(it.raw or {})}
+            to_check.append(it)
+        if to_check:
+            db.flush()
+            check_listings(db, conn, to_check, use_ai=False)
+            changed = True
+        else:
+            ensure_asset(db, conn)
+    return changed

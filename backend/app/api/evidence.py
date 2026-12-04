@@ -5,9 +5,9 @@ import uuid
 import zipfile
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import OrgContext, get_db, require
@@ -15,7 +15,7 @@ from app.api.findings import _finding, finding_out
 from app.core import audit
 from app.core.security import sha256_hex
 from app.evidence import storage
-from app.models import Evidence, EvidenceAccess, FindingEvidence
+from app.models import Evidence, EvidenceAccess, Finding, FindingEvidence, ScanJob
 
 router = APIRouter(tags=["evidence"])
 UPLOAD_TYPES = {b"%PDF": "application/pdf", b"\x89PNG": "image/png", b"\xff\xd8\xff": "image/jpeg"}
@@ -26,6 +26,55 @@ def _evidence(db, ctx, eid) -> Evidence:
     if not ev or ev.org_id != ctx.org_id:
         raise HTTPException(404, "evidence not found")
     return ev
+
+
+@router.get("/orgs/{org_id}/evidence")
+def list_evidence(ctx: OrgContext = Depends(require("evidence.access")), db: Session = Depends(get_db),
+                  evidence_type: str | None = None, source: str | None = None, q: str | None = None,
+                  scan_id: uuid.UUID | None = None, linked: str | None = None,
+                  offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=200)):
+    """Evidence register: metadata only (opening a file is a separate, logged request).
+    `linked`: 'yes' = attached to a finding, 'no' = not attached."""
+    base = select(Evidence).where(Evidence.org_id == ctx.org_id)
+    if ctx.assigned_only:
+        assets = [uuid.UUID(a) for a in (ctx.assigned_asset_ids or [])]
+        base = base.where(Evidence.scan_id.in_(select(ScanJob.id).where(ScanJob.asset_id.in_(assets))))
+    facets_q = base
+    if evidence_type:
+        base = base.where(Evidence.evidence_type == evidence_type)
+    if source:
+        base = base.where(Evidence.source == source)
+    if scan_id:
+        base = base.where(Evidence.scan_id == scan_id)
+    if q:
+        like = f"%{q.strip()[:200]}%"
+        base = base.where(Evidence.url.ilike(like) | Evidence.sha256.ilike(like) | Evidence.meta["filename"].astext.ilike(like)
+                          | Evidence.meta["listing"].astext.ilike(like) | Evidence.meta["step"].astext.ilike(like))
+    linked_ids = select(FindingEvidence.evidence_id).where(FindingEvidence.org_id == ctx.org_id)
+    if linked == "yes":
+        base = base.where(Evidence.id.in_(linked_ids))
+    elif linked == "no":
+        base = base.where(Evidence.id.not_in(linked_ids))
+    total = db.scalar(select(func.count()).select_from(base.subquery()))
+    rows = list(db.scalars(base.order_by(Evidence.captured_at.desc()).offset(offset).limit(limit)))
+    links: dict = {}
+    if rows:
+        for fe, f in db.execute(select(FindingEvidence, Finding).join(Finding, Finding.id == FindingEvidence.finding_id)
+                                .where(FindingEvidence.evidence_id.in_([r.id for r in rows]))):
+            links.setdefault(fe.evidence_id, []).append({"id": str(f.id), "category_name": f.category_name,
+                                                         "severity": f.severity, "status": f.status})
+    sub = facets_q.subquery()
+    return {
+        "total": total, "offset": offset, "limit": limit,
+        "types": {k: n for k, n in db.execute(select(sub.c.evidence_type, func.count()).group_by(sub.c.evidence_type))},
+        "sources": {k: n for k, n in db.execute(select(sub.c.source, func.count()).group_by(sub.c.source))},
+        "items": [{**{k: getattr(r, k) for k in ("id", "scan_id", "evidence_type", "source", "url", "sha256", "size_bytes",
+                                                  "content_type", "masked", "captured_at", "retention_until")},
+                   "label": r.meta.get("filename") or r.meta.get("step") or (f"listing {r.meta['listing']}"
+                                                                             if r.meta.get("listing") else None),
+                   "demo": bool(r.meta.get("demo")), "deleted": r.storage_key == "deleted",
+                   "findings": links.get(r.id, [])} for r in rows],
+    }
 
 
 @router.get("/orgs/{org_id}/evidence/{eid}")

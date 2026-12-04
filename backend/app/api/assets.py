@@ -105,6 +105,9 @@ def _get(db, ctx, asset_id) -> DigitalAsset:
 
 @router.get("/orgs/{org_id}/assets")
 def list_assets(ctx: OrgContext = Depends(require("dashboard.view")), db: Session = Depends(get_db)):
+    from app.marketplaces.service import ensure_demo_accounts
+
+    ensure_demo_accounts(db, ctx.org_id)  # demo workspaces only: newer demo accounts and SKUs
     q = select(DigitalAsset).where(DigitalAsset.org_id == ctx.org_id, DigitalAsset.deleted_at.is_(None))
     rows = db.scalars(q.order_by(DigitalAsset.created_at.desc())).all()
     if ctx.assigned_only:
