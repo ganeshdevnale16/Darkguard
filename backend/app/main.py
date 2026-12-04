@@ -27,6 +27,7 @@ from app.api import (
     scans,
 )
 from app.core.config import get_settings
+from app.evidence import storage
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 settings = get_settings()
@@ -82,6 +83,13 @@ async def http_error(request: Request, exc: StarletteHTTPException):
 async def validation_error(request: Request, exc: RequestValidationError):
     errors = [{"loc": e["loc"], "msg": e["msg"]} for e in exc.errors()]
     return _problem(422, errors, request)
+
+
+@app.exception_handler(storage.Missing)
+async def evidence_missing(request: Request, exc: storage.Missing):
+    return _problem(410, "This evidence file is no longer stored on the server (the server was restarted without "
+                         "permanent file storage). The record and its SHA-256 hash are kept. Run the scan again to "
+                         "capture a new copy, and ask your admin to connect S3/R2 storage.", request)
 
 
 @app.exception_handler(Exception)

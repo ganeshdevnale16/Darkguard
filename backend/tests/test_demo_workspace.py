@@ -108,6 +108,28 @@ def test_demo_workspace_lifecycle(client):
     assert shots["items"] and all(i["evidence_type"] == "screenshot_full" and i["findings"] for i in shots["items"])
     assert u.get(f"/orgs/{org}/evidence?q=MSH-77812").json()["total"] >= 1
 
+    # files lost by a restart: demo files are rebuilt from the shipped copies; other files answer 410, not 500
+    import os
+    from pathlib import Path
+
+    from app.models import Evidence
+
+    shot = shots["items"][0]
+    with scoped_session(org) as db:
+        key = db.get(Evidence, uuid.UUID(shot["id"])).storage_key
+    (Path(os.environ["DG_EVIDENCE_DIR"]) / key).unlink()
+    r = u.c.get(f"/api/v1/orgs/{org}/evidence/{shot['id']}/content", headers=u.h())
+    assert r.status_code == 200 and r.content[:4] == b"\x89PNG" and r.headers["X-Evidence-SHA256"] == shot["sha256"]
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+    up = u.c.post(f"/api/v1/orgs/{org}/evidence", headers=u.h(), files={"file": ("x.png", png, "image/png")})
+    assert up.status_code == 201, up.text
+    eid = up.json()["id"]
+    with scoped_session(org) as db:
+        key = db.get(Evidence, uuid.UUID(eid)).storage_key
+    (Path(os.environ["DG_EVIDENCE_DIR"]) / key).unlink()
+    r = u.c.get(f"/api/v1/orgs/{org}/evidence/{eid}/content", headers=u.h())
+    assert r.status_code == 410 and "no longer stored" in r.text
+
     # Quick Check in the demo workspace never opens live sites and never fails
     for link in ("https://www.flipkart.com/some-product/p/itm123", "https://www.amazon.in/dp/B0G93D3WYN",
                  "https://www.meesho.com/x/p/1", "https://www.dailyobjects.com/anything"):

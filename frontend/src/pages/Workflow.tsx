@@ -2,7 +2,14 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { blobUrl, download, get, patch, post, qs, upload } from "../api";
 import { useAuth } from "../auth";
-import { Badge, Empty, ErrorBox, Field, Loading, Page, Success, Table, fmtDate, short, useAction, useLoad } from "../components/ui";
+import { Badge, Empty, ErrorBox, Field, Guide, Loading, Page, Steps, Success, Table, fmtDate, short, useAction, useLoad } from "../components/ui";
+
+/** Task status -> which column it sits in, and what happens next (plain words). */
+const FIX_COLUMNS: { key: string; title: string; statuses: string[]; next: string }[] = [
+  { key: "todo", title: "To fix", statuses: ["open", "rejected", "in_progress"], next: "Owner: change the website as described, then click “I’ve fixed it”." },
+  { key: "check", title: "Waiting for check", statuses: ["submitted"], next: "Run the re-check. If it passes, a second person (not the owner) approves." },
+  { key: "done", title: "Done", statuses: ["approved"], next: "Closed. The finding reopens by itself if a later scan sees the problem again." },
+];
 
 export function Remediation() {
   const { org, user, can } = useAuth();
@@ -10,41 +17,71 @@ export function Remediation() {
   const list = useLoad(() => get(`/orgs/${org!.id}/remediation-tasks${mine ? "?mine=true" : ""}`), [org?.id, mine]);
   const a = useAction();
   const act = (fn: () => Promise<unknown>, msg: string) => a.run(async () => { await fn(); list.reload(); }, msg);
+  const tasks: any[] = list.data ?? [];
   return (
-    <Page title="Remediation" subtitle="Owners fix and submit; a different person approves after a passing retest (maker-checker)."
-      actions={<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />Only my tasks</label>}>
+    <Page title="Fix tracker" subtitle="Every confirmed finding that someone has to fix, from “to fix” to “done”."
+      actions={<>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />Only my tasks</label>
+        <button className="btn-ghost" onClick={list.reload}>Refresh</button>
+      </>}>
+      <Guide id="fix-tracker" title="How fixing works">
+        <Steps current={-1} steps={[
+          { label: "Fix", hint: "The owner changes the website and clicks “I’ve fixed it”." },
+          { label: "Re-check", hint: "DarkGuard scans the same page again." },
+          { label: "Approve", hint: "A different person approves (two-person rule). The finding closes." },
+        ]} />
+        <p className="mt-2 text-xs text-slate-600">If the re-check still finds the problem, or the approver is not satisfied, the task goes back to “To fix” with a comment.</p>
+      </Guide>
       <ErrorBox error={a.error || list.error} />
       <Success message={a.ok} />
-      {list.loading && !list.data ? <Loading /> : !list.data?.length ? <Empty title="No remediation tasks">Tasks appear when a verified finding is assigned.</Empty> : (
-        <Table head={["Finding", "Severity", "Fix", "Due", "Task", "Retest", "Actions"]}>
-          {list.data.map((t: any) => {
-            const overdue = t.due_date && new Date(t.due_date) < new Date() && !["approved"].includes(t.status);
+      {list.loading && !list.data ? <Loading /> : !tasks.length ? <Empty title="Nothing to fix yet">A task appears here when a confirmed finding is assigned to someone on the Findings page.</Empty> : (
+        <div className="grid gap-4 lg:grid-cols-3">
+          {FIX_COLUMNS.map((col) => {
+            const items = tasks.filter((t) => col.statuses.includes(t.status));
             return (
-              <tr key={t.id}>
-                <td className="td"><Link className="text-navy underline" to={`/findings/${t.finding_id}`}>{t.category_name}</Link><div className="text-xs text-slate-500"><Badge value={t.finding_status} /></div></td>
-                <td className="td"><Badge kind="severity" value={t.severity} /></td>
-                <td className="td max-w-sm text-xs">{t.recommended_fix}{t.notes && <p className="mt-1 text-slate-500">Notes: {t.notes}</p>}</td>
-                <td className={`td ${overdue ? "font-semibold text-red-700" : ""}`}>{t.due_date?.slice(0, 10) ?? "—"}{overdue && " (overdue)"}</td>
-                <td className="td"><Badge value={t.status} /></td>
-                <td className="td">{t.retest_result ? <Badge value={t.retest_result === "passed" ? "completed" : "failed"} /> : "—"}</td>
-                <td className="td space-y-1">
-                  {can("remediation.update") && ["open", "rejected"].includes(t.status) && <button className="btn-ghost w-full" onClick={() => act(() => patch(`/orgs/${org!.id}/remediation-tasks/${t.id}`, { status: "in_progress" }), "Marked in progress.")}>Start</button>}
-                  {can("remediation.update") && ["open", "in_progress", "rejected"].includes(t.status) && <>
-                    <button className="btn-ghost w-full" onClick={() => { const n = prompt("Notes on the fix"); if (n) act(() => patch(`/orgs/${org!.id}/remediation-tasks/${t.id}`, { notes: n }), "Notes saved."); }}>Add notes</button>
-                    <button className="btn w-full" onClick={() => act(() => post(`/orgs/${org!.id}/remediation-tasks/${t.id}/submit`), "Submitted for validation.")}>Submit fix</button>
-                  </>}
-                  {t.status === "submitted" && can("scan.start") && <button className="btn-ghost w-full" disabled={a.busy} onClick={() => act(() => post(`/orgs/${org!.id}/remediation-tasks/${t.id}/retest`), "Retest started; refresh to see the result.")}>Run retest</button>}
-                  {t.status === "submitted" && can("remediation.approve") && t.submitted_by !== user?.id && t.owner_id !== user?.id && <>
-                    <button className="btn w-full" disabled={t.retest_result !== "passed"} title={t.retest_result !== "passed" ? "Needs a passing retest" : ""} onClick={() => act(() => post(`/orgs/${org!.id}/remediation-tasks/${t.id}/decision`, { decision: "approve" }), "Approved; finding resolved.")}>Approve</button>
-                    <button className="btn-danger w-full" onClick={() => { const c = prompt("Why is the fix rejected?"); if (c) act(() => post(`/orgs/${org!.id}/remediation-tasks/${t.id}/decision`, { decision: "reject", comment: c }), "Rejected."); }}>Reject</button>
-                  </>}
-                </td>
-              </tr>
+              <section key={col.key} className="space-y-2 rounded-lg bg-mist p-2">
+                <h2 className="px-1 text-sm font-semibold text-navy">{col.title} <span className="font-normal text-slate-500">({items.length})</span></h2>
+                <p className="px-1 text-xs text-slate-500">{col.next}</p>
+                {!items.length && <p className="rounded border border-dashed border-slate-300 p-3 text-center text-xs text-slate-400">Nothing here</p>}
+                {items.map((t) => {
+                  const overdue = t.due_date && new Date(t.due_date) < new Date() && t.status !== "approved";
+                  const canApprove = t.status === "submitted" && can("remediation.approve") && t.submitted_by !== user?.id && t.owner_id !== user?.id;
+                  return (
+                    <div key={t.id} className="card space-y-2 text-sm">
+                      <div className="flex items-start justify-between gap-2">
+                        <Link className="font-medium text-navy hover:underline" to={`/findings/${t.finding_id}`}>{t.category_name}</Link>
+                        <Badge kind="severity" value={t.severity} />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <Badge kind="task" value={t.status} />
+                        <span className={overdue ? "font-semibold text-red-700" : "text-slate-500"}>Due {t.due_date?.slice(0, 10) ?? "—"}{overdue && " · overdue"}</span>
+                        {t.owner_name && <span className="text-slate-500">· {t.owner_name}</span>}
+                      </div>
+                      <p className="text-xs"><b>What to change:</b> {t.recommended_fix}</p>
+                      {t.notes && <p className="text-xs text-slate-600"><b>Owner’s notes:</b> {t.notes}</p>}
+                      {t.status === "rejected" && t.decision_comment && <p className="rounded bg-red-50 p-1.5 text-xs text-red-800"><b>Sent back:</b> {t.decision_comment}</p>}
+                      {t.retest_result && <p className="text-xs">Re-check: {t.retest_result === "passed" ? <span className="font-medium text-green-700">passed, problem no longer seen</span> : <span className="font-medium text-red-700">failed, problem still there</span>}</p>}
+                      <div className="flex flex-wrap gap-1 border-t pt-2">
+                        {can("remediation.update") && ["open", "rejected"].includes(t.status) && <button className="btn-ghost" onClick={() => act(() => patch(`/orgs/${org!.id}/remediation-tasks/${t.id}`, { status: "in_progress" }), "Marked as being worked on.")}>Start working</button>}
+                        {can("remediation.update") && ["open", "in_progress", "rejected"].includes(t.status) && <>
+                          <button className="btn-ghost" onClick={() => { const n = prompt("What did you change? (visible to the approver)"); if (n) act(() => patch(`/orgs/${org!.id}/remediation-tasks/${t.id}`, { notes: n }), "Notes saved."); }}>Add notes</button>
+                          <button className="btn" onClick={() => act(() => post(`/orgs/${org!.id}/remediation-tasks/${t.id}/submit`), "Sent for checking.")}>I’ve fixed it</button>
+                        </>}
+                        {t.status === "submitted" && can("scan.start") && <button className={t.retest_result ? "btn-ghost" : "btn"} disabled={a.busy} onClick={() => act(() => post(`/orgs/${org!.id}/remediation-tasks/${t.id}/retest`), "Re-check started. Press Refresh in a moment to see the result.")}>{t.retest_result ? "Re-check again" : "Run re-check"}</button>}
+                        {canApprove && <>
+                          <button className="btn" disabled={t.retest_result !== "passed"} title={t.retest_result !== "passed" ? "Run a re-check that passes first" : ""} onClick={() => act(() => post(`/orgs/${org!.id}/remediation-tasks/${t.id}/decision`, { decision: "approve" }), "Approved. The finding is closed.")}>Approve & close</button>
+                          <button className="btn-danger" onClick={() => { const c = prompt("Why does the fix need more work?"); if (c) act(() => post(`/orgs/${org!.id}/remediation-tasks/${t.id}/decision`, { decision: "reject", comment: c }), "Sent back to the owner."); }}>Send back</button>
+                        </>}
+                        {t.status === "submitted" && !canApprove && can("remediation.approve") && <span className="text-xs text-slate-500">Someone other than the owner must approve.</span>}
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
             );
           })}
-        </Table>
+        </div>
       )}
-      <button className="btn-ghost" onClick={list.reload}>Refresh</button>
     </Page>
   );
 }

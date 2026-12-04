@@ -19,6 +19,10 @@ class IntegrityError(Exception):
     pass
 
 
+class Missing(Exception):
+    """The evidence record exists but its file is gone (e.g. a server without permanent storage restarted)."""
+
+
 def _s3():
     import boto3
 
@@ -69,8 +73,28 @@ def store(db: Session, *, org_id, scan_id, evidence_type: str, data: bytes, cont
     return ev
 
 
+def _read(key: str) -> bytes | None:
+    try:
+        return _get(key)
+    except FileNotFoundError:
+        return None
+    except Exception as e:  # S3 (botocore ClientError): a missing object reports NoSuchKey / 404
+        code = (getattr(e, "response", None) or {}).get("Error", {}).get("Code")
+        if code in ("NoSuchKey", "404", "NotFound"):
+            return None
+        raise
+
+
 def read_verified(ev: Evidence) -> bytes:
-    data = _get(ev.storage_key)
+    data = _read(ev.storage_key)
+    if data is None:
+        # Demo data is rebuilt from the copies shipped with the app (matched by SHA-256, so the bytes are identical).
+        from app.demo.restore import blob_for
+
+        data = blob_for(ev.sha256)
+        if data is None:
+            raise Missing(str(ev.id))
+        _put(ev.storage_key, data, ev.content_type)
     if hashlib.sha256(data).hexdigest() != ev.sha256:
         raise IntegrityError(f"evidence {ev.id} failed integrity check")
     return data

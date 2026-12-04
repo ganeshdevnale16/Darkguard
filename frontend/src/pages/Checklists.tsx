@@ -2,7 +2,7 @@ import { Fragment, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { blobUrl, del, download, get, patch, post, upload } from "../api";
 import { useAuth } from "../auth";
-import { Badge, Empty, ErrorBox, Field, Loading, Page, Success, Table, fmtDate, short, useAction, useLoad } from "../components/ui";
+import { Badge, Empty, ErrorBox, Field, Guide, Loading, Page, Steps, Success, Table, fmtDate, short, useAction, useLoad } from "../components/ui";
 
 const STATUS_LABEL: Record<string, string> = {
   not_started: "Not started", in_review: "In review", compliant: "Compliant", gap: "Gap", not_applicable: "Not applicable",
@@ -44,7 +44,7 @@ export function Checklists() {
   const [open, setOpen] = useState(false);
   const tabs = (
     <div className="flex gap-1 border-b border-slate-200">
-      {[["reviews", "Reviews"], ["library", "Checkpoint library"]].map(([k, l]) => (
+      {[["reviews", "Product reviews"], ["library", "Checkpoint library"]].map(([k, l]) => (
         <button key={k} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? "border-gold font-semibold text-navy" : "border-transparent text-slate-500 hover:text-navy"}`}
           onClick={() => setSp(k === "library" ? { tab: "library" } : {})}>{l}</button>
       ))}
@@ -52,28 +52,37 @@ export function Checklists() {
   );
   if (tab === "library") {
     return (
-      <Page title="Compliance Checklists" subtitle="The checkpoints every new review is built from. Add your own, edit the wording, or switch checkpoints off.">
+      <Page title="Product Checklists" subtitle="Your master list of checkpoints. Every new product review is built from it. Add your own, edit the wording, or switch checkpoints off.">
         {tabs}
         <CheckpointLibrary />
       </Page>
     );
   }
   return (
-    <Page title="Compliance Checklists"
-      subtitle="Product compliance reviews against your checkpoint library (Legal Metrology, FSSAI, Consumer Protection & E-Commerce, Cosmetics and any you add). People decide each item on evidence; automatic page checks are hints."
-      actions={can("checklist.manage") && <button className="btn" onClick={() => setOpen(!open)}>{open ? "Close" : "New review"}</button>}>
+    <Page title="Product Checklists"
+      subtitle="Check a product against labelling and consumer-law rules (Legal Metrology, FSSAI, Consumer Protection, Cosmetics, and any you add)."
+      actions={can("checklist.manage") && <button className="btn" onClick={() => setOpen(!open)}>{open ? "Close" : "New product review"}</button>}>
       {tabs}
+      <Guide id="checklists" title="What is a product review?">
+        <p className="mb-2">A <b>product review</b> is one filled-in checklist for one product, for example “ErgoLift stand, launch check”. The questions come from your <Link className="text-navy underline" to="/checklists?tab=library">Checkpoint library</Link>.</p>
+        <Steps current={-1} steps={[
+          { label: "Create", hint: "Pick the product and its type; the matching checkpoints are added." },
+          { label: "Add proof", hint: "Upload a label photo, licence PDF, etc. for each checkpoint." },
+          { label: "Decide", hint: "A reviewer marks each one Compliant, Gap or Not applicable." },
+          { label: "Sign off", hint: "When all are decided, sign off and download the PDF/Excel report." },
+        ]} />
+      </Guide>
       {open && <NewReview />}
       <ErrorBox error={list.error} onRetry={list.reload} />
-      {list.loading ? <Loading /> : !list.data?.length ? <Empty title="No compliance reviews yet">Create one per product or product line.</Empty> : (
-        <Table head={["Review", "Product", "Types", "Progress", "Status", "Created"]}>
+      {list.loading ? <Loading /> : !list.data?.length ? <Empty title="No product reviews yet">Click “New product review” and create one per product or product line.</Empty> : (
+        <Table head={["Product review", "Product", "Types", "Progress", "Status", "Created"]}>
           {list.data.map((r: any) => (
             <tr key={r.id} className="hover:bg-mist">
               <td className="td"><Link className="font-medium text-navy hover:underline" to={`/checklists/${r.id}`}>{r.name}</Link></td>
               <td className="td">{r.product_name ?? "—"}{r.brand && <div className="text-xs text-slate-500">{r.brand}</div>}</td>
               <td className="td text-xs">{r.product_types.join(", ")}</td>
               <td className="td w-64"><Progress c={r.counts} /></td>
-              <td className="td"><Badge value={r.status === "completed" ? "completed" : "pending"} /></td>
+              <td className="td">{r.status === "completed" ? <Badge value="completed" /> : <span className="text-xs text-slate-600">{r.counts.decided}/{r.counts.total} decided</span>}</td>
               <td className="td">{fmtDate(r.created_at)}</td>
             </tr>
           ))}
@@ -165,7 +174,20 @@ export function ChecklistDetail() {
           ? <button className="btn-ghost" onClick={() => act(() => post(`/orgs/${org!.id}/compliance-reviews/${id}/reopen`), "Review reopened.")}>Reopen</button>
           : <button className="btn" disabled={a.busy} onClick={() => act(() => post(`/orgs/${org!.id}/compliance-reviews/${id}/sign-off`), "Review signed off.")}>Sign off</button>)}
       </>}>
-      <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-charcoal"><b>{r.pack_status.status}</b>: {r.pack_status.note}</div>
+      <div className="card space-y-3">
+        <Steps current={done ? 3 : r.counts.decided === r.counts.total ? 2 : 1} done={done} steps={[
+          { label: "Created", hint: `${r.counts.total} checkpoints` },
+          { label: "Add proof & decide", hint: `${r.counts.decided} of ${r.counts.total} decided` },
+          { label: "Sign off", hint: "Then download the report" },
+        ]} />
+        <div className="rounded-md border border-gold/60 bg-amber-50 p-3 text-sm">
+          <div className="text-xs font-semibold uppercase tracking-wide text-amber-800">What to do now</div>
+          {done ? <p className="mt-1">Signed off. Download the PDF or Excel report above. To change anything, click Reopen.</p>
+            : r.counts.decided === r.counts.total ? <p className="mt-1">Every checkpoint is decided. Click <b>Sign off</b> (top right) to finish the review.</p>
+            : <p className="mt-1">Go through the checkpoints below. For each one: upload proof, then a reviewer clicks <b>Compliant</b>, <b>Gap</b> or <b>N/A</b>. {r.counts.not_started + r.counts.in_review} still open. Tip: <b>Run automatic checks</b> reads the product page and gives hints.</p>}
+        </div>
+      </div>
+      <details className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-charcoal"><summary className="cursor-pointer"><b>{r.pack_status.status}</b> rule references: please verify</summary><p className="mt-1">{r.pack_status.note}</p></details>
       <ErrorBox error={a.error} />
       <Success message={a.ok} />
       <div className="card space-y-2">
@@ -219,7 +241,10 @@ function ItemCard({ item, reviewId, members, locked, onChange }: { item: any; re
         </div>
       </div>
       <p>{cp.details}</p>
-      <p className="text-xs"><b>Evidence required:</b> {cp.evidence_required}</p>
+      <p className="text-xs"><b>Proof to upload:</b> {cp.evidence_required || "any document that shows this is met"}</p>
+      {!locked && ["not_started", "in_review"].includes(item.status) && (
+        <p className="rounded bg-mist px-2 py-1 text-xs text-slate-600">To do: {item.evidence.length ? "proof uploaded. A reviewer now marks it Compliant, Gap or N/A." : "upload the proof below, then a reviewer decides."}</p>
+      )}
       <button className="text-xs text-navy underline" onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"} legal references and automatic check details</button>
       {open && (
         <div className="space-y-1 rounded bg-mist p-2 text-xs">

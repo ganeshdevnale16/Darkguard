@@ -49,7 +49,18 @@ def list_tasks(ctx: OrgContext = Depends(require("finding.view")), db: Session =
         q = q.where(RemediationTask.status.in_(status.split(",")))
     if mine or ctx.assigned_only:
         q = q.where(RemediationTask.owner_id == ctx.user_id)
-    return [task_out(t, f) for t, f in db.execute(q.order_by(RemediationTask.due_date.asc().nulls_last()))]
+    rows = list(db.execute(q.order_by(RemediationTask.due_date.asc().nulls_last())))
+    from app.models import Membership, RemediationApproval, User
+
+    names = {u.id: u.full_name or u.email for u in db.scalars(
+        select(User).join(Membership, Membership.user_id == User.id).where(Membership.org_id == ctx.org_id))}
+    last_comment = {}
+    if rows:
+        for ap in db.scalars(select(RemediationApproval).where(
+                RemediationApproval.task_id.in_([t.id for t, _ in rows])).order_by(RemediationApproval.created_at)):
+            last_comment[ap.task_id] = ap.comment if ap.decision == "reject" else None
+    return [{**task_out(t, f), "owner_name": names.get(t.owner_id), "decision_comment": last_comment.get(t.id)}
+            for t, f in rows]
 
 
 class TaskPatch(BaseModel):

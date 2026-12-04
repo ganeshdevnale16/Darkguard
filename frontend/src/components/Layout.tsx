@@ -18,11 +18,11 @@ const GROUPS: { title?: string; items: Item[] }[] = [
   ] },
   { title: "Review", items: [
     { to: "/findings", label: "Findings", perm: "finding.view" },
-    { to: "/checklists", label: "Compliance Checklists", perm: "finding.view" },
+    { to: "/checklists", label: "Product Checklists", perm: "finding.view" },
     { to: "/evidence", label: "Evidence", perm: "evidence.access" },
   ] },
   { title: "Act", items: [
-    { to: "/remediation", label: "Remediation", perm: "finding.view" },
+    { to: "/remediation", label: "Fix tracker", perm: "finding.view" },
     { to: "/reports", label: "Reports", perm: "report.export" },
   ] },
 ];

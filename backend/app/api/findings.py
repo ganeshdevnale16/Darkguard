@@ -82,6 +82,7 @@ def list_findings(ctx: OrgContext = Depends(require("finding.view")), db: Sessio
             stmt = stmt.where(col == val)
     if severity:
         stmt = stmt.where(Finding.severity.in_(severity.split(",")))
+    unfiltered_status = stmt
     if status:
         stmt = stmt.where(Finding.status.in_(status.split(",")))
     if date_from:
@@ -98,7 +99,20 @@ def list_findings(ctx: OrgContext = Depends(require("finding.view")), db: Sessio
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     rows = db.scalars(stmt.order_by(Finding.risk_score.desc(), Finding.created_at.desc()).offset(offset).limit(limit))
     assets = {a.id: a.name for a in db.scalars(select(DigitalAsset).where(DigitalAsset.org_id == ctx.org_id))}
-    return {"total": total, "items": [{**finding_out(f, True), "asset_name": assets.get(f.asset_id)} for f in rows]}
+    # Counts per status with every other filter applied (for the stage tabs on the Findings page).
+    counts_q = unfiltered_status
+    if date_from:
+        counts_q = counts_q.where(Finding.created_at >= date_from)
+    if date_to:
+        counts_q = counts_q.where(Finding.created_at <= date_to)
+    if q:
+        counts_q = counts_q.where(or_(Finding.observation.ilike(f"%{q}%"), Finding.url.ilike(f"%{q}%")))
+    if assigned_to_me or ctx.assigned_only:
+        counts_q = counts_q.where(cond)
+    sub = counts_q.subquery()
+    status_counts = {k: n for k, n in db.execute(select(sub.c.status, func.count()).group_by(sub.c.status))}
+    return {"total": total, "status_counts": status_counts,
+            "items": [{**finding_out(f, True), "asset_name": assets.get(f.asset_id)} for f in rows]}
 
 
 @router.get("/orgs/{org_id}/findings/{fid}")

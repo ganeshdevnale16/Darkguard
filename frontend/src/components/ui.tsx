@@ -27,13 +27,73 @@ const STATUS_STYLE: Record<string, string> = {
   error: "bg-red-100 text-red-800",
 };
 
-export function Badge({ value, kind = "status" }: { value?: string | null; kind?: "status" | "severity" }) {
+/** Plain-language names for finding statuses (the API keeps the technical codes). */
+export const FINDING_LABEL: Record<string, string> = {
+  detected: "New", pending_review: "To review", requires_legal_review: "With legal team", verified: "Confirmed",
+  assigned: "Assigned to fix", remediation_in_progress: "Being fixed", pending_validation: "Fixed, being checked",
+  resolved: "Closed (fixed)", reopened: "Came back", false_positive: "Not a real issue", rejected: "Dismissed",
+  accepted_risk: "Risk accepted",
+};
+/** Plain-language names for fix (remediation) task statuses. */
+export const TASK_LABEL: Record<string, string> = {
+  open: "Not started", in_progress: "Working on it", submitted: "Waiting for check", approved: "Approved, closed",
+  rejected: "Sent back",
+};
+const TASK_STYLE: Record<string, string> = {
+  open: "bg-slate-100 text-slate-700", in_progress: "bg-sky-100 text-sky-800", submitted: "bg-amber-100 text-amber-800",
+  approved: "bg-green-100 text-green-800", rejected: "bg-red-100 text-red-800",
+};
+const FINDING_STYLE: Record<string, string> = {
+  pending_review: "bg-amber-100 text-amber-800", assigned: "bg-sky-100 text-sky-800",
+  remediation_in_progress: "bg-sky-100 text-sky-800", pending_validation: "bg-teal-100 text-teal-800",
+  accepted_risk: "bg-slate-200 text-slate-700",
+};
+
+export function Badge({ value, kind = "status" }: { value?: string | null; kind?: "status" | "severity" | "finding" | "task" }) {
   if (!value) return <span className="text-slate-400">—</span>;
-  const style = kind === "severity" ? SEVERITY_STYLE[value] : STATUS_STYLE[value];
+  const style = kind === "severity" ? SEVERITY_STYLE[value] : kind === "task" ? TASK_STYLE[value]
+    : kind === "finding" ? FINDING_STYLE[value] ?? STATUS_STYLE[value] : STATUS_STYLE[value];
+  const label = kind === "finding" ? FINDING_LABEL[value] : kind === "task" ? TASK_LABEL[value] : undefined;
   return (
     <span className={`inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${style ?? "bg-slate-100 text-slate-700"}`}>
-      {value.replace(/_/g, " ")}
+      {label ?? value.replace(/_/g, " ")}
     </span>
+  );
+}
+
+/** Horizontal step tracker: where an item is in its process. `current` = index of the active step. */
+export function Steps({ steps, current, done = false }: { steps: { label: string; hint?: string }[]; current: number; done?: boolean }) {
+  return (
+    <ol className="flex flex-wrap items-start gap-y-2">
+      {steps.map((s, i) => {
+        const state = done || i < current ? "done" : i === current ? "now" : "next";
+        return (
+          <li key={s.label} className="flex min-w-[8rem] flex-1 items-start gap-2">
+            <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${state === "done" ? "bg-green-600 text-white" : state === "now" ? "bg-navy text-white ring-4 ring-gold/40" : "bg-slate-200 text-slate-500"}`}>
+              {state === "done" ? "✓" : i + 1}
+            </span>
+            <span className="pr-2">
+              <span className={`block text-sm ${state === "now" ? "font-semibold text-navy" : state === "done" ? "text-charcoal" : "text-slate-500"}`}>{s.label}</span>
+              {s.hint && <span className="block text-xs text-slate-500">{s.hint}</span>}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** "How this page works" box. Collapsed once the user hides it (remembered in this browser). */
+export function Guide({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  const key = `dg-guide-hidden:${id}`;
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(key) === "1"; } catch { return false; } });
+  const toggle = (v: boolean) => { setHidden(v); try { localStorage.setItem(key, v ? "1" : "0"); } catch { /* storage unavailable */ } };
+  if (hidden) return <button className="text-xs text-navy underline" onClick={() => toggle(false)}>How does this page work?</button>;
+  return (
+    <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-charcoal">
+      <div className="mb-2 flex items-center justify-between"><b className="text-navy">{title}</b><button className="text-xs text-slate-500 hover:underline" onClick={() => toggle(true)}>Hide</button></div>
+      {children}
+    </div>
   );
 }
 
