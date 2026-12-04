@@ -196,3 +196,22 @@ def test_collapsed_sections_and_mrp_before_label(client, tmp_path):
     assert "China" in ex["country_of_origin"]["value"], ex
     assert "Deskline" in ex["manufacturer"]["value"], ex
     assert r.json()["report"]["label_checks"]["country_of_origin"]["result"] != "not_found"
+
+
+def test_stuck_check_is_expired(client):
+    import uuid as _uuid
+    from datetime import UTC, datetime, timedelta
+
+    from app.core.db import scoped_session
+    from app.models import ScanJob
+
+    u = register(client, "Stuck")
+    org = make_org(u, "Stuck Org")
+    r = u.post(f"/orgs/{org}/quick-checks/pasted", None, data={"url": "https://shop.example/p", "page_text": "Mug ₹299 " * 20,
+                                                          "attest": "true", "use_ai": "false"})
+    sid = r.json()["id"]
+    with scoped_session(_uuid.UUID(org)) as db:
+        s = db.get(ScanJob, _uuid.UUID(sid))
+        s.state, s.started_at = "running", datetime.now(UTC) - timedelta(minutes=10)
+    got = u.get(f"/orgs/{org}/quick-checks/{sid}").json()
+    assert got["state"] == "failed" and "interrupted" in got["failure_reason"]

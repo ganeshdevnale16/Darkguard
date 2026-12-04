@@ -8,6 +8,7 @@ Safety rules enforced here:
 - sensitive inputs are masked in screenshots and DOM snapshots; PII patterns are masked in text
 """
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,6 +22,9 @@ from app.scanner.ssrf import BlockedTarget, check_url, host_allowed
 
 EXTRACT_JS = (Path(__file__).with_name("extract.js")).read_text()
 EXPAND_JS = (Path(__file__).with_name("expand.js")).read_text()
+# One Chromium per process: on small servers (512 MB) two browsers at once get the process killed.
+_BROWSER_LOCK = threading.Lock()
+MAX_SHOT_HEIGHT = 9000  # px; very long pages are cut here so the screenshot stays small
 
 PAYMENT_CLICK_RE = re.compile(r"\b(pay( now)?|place (your )?order|confirm (and|&) pay|complete purchase|buy now and pay|make payment|submit payment)\b", re.I)
 PAYMENT_HOSTS = ("razorpay.com", "paytm.in", "payu.in", "payumoney.com", "ccavenue.com", "cashfree.com", "stripe.com",
@@ -148,7 +152,16 @@ class JourneyRunner:
             data["reload"] = {"timers_before": first, "timers_after": [t["text"] for t in again.get("timers", [])],
                               "seconds_between": 2.5, "text_after": again.get("text", "")[:4000]}
         masks = [page.locator(s) for s in SENSITIVE_SELECTORS]
-        shot = page.screenshot(full_page=True, mask=masks, type="png")
+        try:
+            height = int(page.evaluate("Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)"))
+        except PWError:
+            height = 0
+        if height > MAX_SHOT_HEIGHT:
+            vw = page.viewport_size["width"] if page.viewport_size else 1366
+            shot = page.screenshot(full_page=True, mask=masks, type="png",
+                                   clip={"x": 0, "y": 0, "width": vw, "height": MAX_SHOT_HEIGHT})
+        else:
+            shot = page.screenshot(full_page=True, mask=masks, type="png")
         dom = page.evaluate(MASK_DOM_JS, list(SENSITIVE_SELECTORS))
         cap = StepCapture(index, label, journey, page.url, _mask_data(data), shot, mask_text(dom).encode(), action)
         self.result.captures.append(cap)
@@ -165,9 +178,11 @@ class JourneyRunner:
 
     def run(self, journeys: list[dict], start_url: str | None = None, crawl: int = 0) -> RunResult:
         s = get_settings()
-        with sync_playwright() as p:
+        with _BROWSER_LOCK, sync_playwright() as p:
             browser = p.chromium.launch(executable_path=s.chromium_path or None,
-                                        args=["--no-sandbox", "--disable-dev-shm-usage"])
+                                        args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
+                                              "--renderer-process-limit=2", "--disable-extensions",
+                                              "--js-flags=--max-old-space-size=256"])
             try:
                 for j in journeys:
                     self._run_journey(browser, j)

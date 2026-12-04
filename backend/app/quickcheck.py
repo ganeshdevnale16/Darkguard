@@ -419,12 +419,23 @@ def run_quick_check(db: Session, org_id, user_id, url: str, product: dict, use_a
             raise QuickCheckRefused(f"{why}, so DarkGuard will not open it automatically. {PASTE_HINT}")
     scan = _new_scan(db, org_id, asset, user_id, url, product, use_ai, "browser")
     db.commit()  # the scan row exists even if the browser fails below
+    notes = [why]
+    try:
+        return _browse_and_finish(db, scan, asset, url, host, product, use_ai, notes)
+    except Exception as e:  # never leave a check stuck on "running"
+        db.rollback()
+        scan = db.get(ScanJob, scan.id)
+        scan.state, scan.failure_code = "failed", "internal_error"
+        scan.failure_reason = f"The check stopped with an error ({type(e).__name__}). Try again, or: {PASTE_HINT}"
+        scan.finished_at = datetime.now(UTC)
+        return scan
 
+
+def _browse_and_finish(db, scan, asset, url, host, product, use_ai, notes):
     from app.scanner.browser import ManualIntervention
     from app.scanner.ssrf import BlockedTarget
     from app.workers.scan_runner import store_captures
 
-    notes = [why]
     try:
         for attempt in range(BUSY_RETRIES + 1):
             try:
@@ -456,7 +467,7 @@ def run_quick_check(db: Session, org_id, user_id, url: str, product: dict, use_a
             scan.failure_reason = ("; ".join(result.notes)[:400] or "the page could not be loaded") + ". " + PASTE_HINT
         scan.finished_at, scan.notes = datetime.now(UTC), notes + result.notes
         return scan
-    caps = store_captures(db, org_id, scan.id, result.captures)
+    caps = store_captures(db, scan.org_id, scan.id, result.captures)
     cap = result.captures[0]
     page_text = _norm(cap.data.get("text", ""))
     if len(page_text) < 300 and not AMOUNT_RE.search(page_text):
@@ -473,7 +484,7 @@ def run_quick_check(db: Session, org_id, user_id, url: str, product: dict, use_a
         full_text += "\n[collapsed section] " + cap.data["hidden_text"]
     return _finish(db, scan, asset, caps, text=full_text, links=links, title=cap.data.get("title"),
                    url=cap.url, screenshot_id=caps[0].evidence_ids[0], dom_id=caps[0].evidence_ids[1], product=product,
-                   use_ai=use_ai, user_id=user_id, notes=notes + result.notes, source="browser")
+                   use_ai=use_ai, user_id=scan.triggered_by, notes=notes + result.notes, source="browser")
 
 
 SHOT_TYPES = {b"\x89PNG": "image/png", b"\xff\xd8\xff": "image/jpeg", b"RIFF": "image/webp", b"%PDF": "application/pdf"}

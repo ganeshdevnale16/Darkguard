@@ -214,7 +214,13 @@ export function QuickCheckDetail() {
   useEffect(() => {
     if (shotId) blobUrl(`/orgs/${org!.id}/evidence/${shotId}/content`).then(setShot).catch(() => setShot(null));
   }, [shotId, org]);
-  if (d.loading) return <Loading />;
+  const running = d.data && ["queued", "running"].includes(d.data.state);
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => d.reload(), 5000);
+    return () => clearInterval(t);
+  }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (d.loading && !d.data) return <Loading />;
   if (d.error || !d.data) return <ErrorBox error={d.error} onRetry={d.reload} />;
   const c = d.data;
   const r = c.report ?? {};
@@ -227,6 +233,11 @@ export function QuickCheckDetail() {
         <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{c.mode === "pasted" ? "page text and screenshot supplied by the user" : c.mode === "extension" ? "sent from the user's browser (extension)" : "page opened by DarkGuard"}</span>
         {r.title && <span className="text-slate-500">Page title: {r.title}</span>}
       </div>
+      {running && (
+        <div className="card p-4 text-sm text-slate-700">
+          Opening the page and reading it… this usually takes 20–60 seconds. This page refreshes by itself.
+        </div>
+      )}
       {c.failure_reason && (
         <div className="card space-y-2 border-amber-300 bg-amber-50 text-sm">
           <p>{c.failure_reason}</p>

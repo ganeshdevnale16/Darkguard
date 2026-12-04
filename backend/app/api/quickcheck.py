@@ -1,6 +1,7 @@
 """Quick Check API: check one public product page against entered product details, with proof."""
 import json
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
@@ -42,7 +43,22 @@ class QuickCheckIn(BaseModel):
     use_ai: bool = True
 
 
+STALE_AFTER = timedelta(minutes=4)
+
+
+def _expire_if_stuck(db: Session, s: ScanJob) -> None:
+    """A check still 'running' long after it started was cut off (server restart or out of memory)."""
+    started = s.started_at or s.created_at
+    if s.state in ("queued", "running") and started and datetime.now(UTC) - started > STALE_AFTER:
+        s.state, s.failure_code, s.finished_at = "failed", "interrupted", datetime.now(UTC)
+        s.failure_reason = ("The check was interrupted before it finished (the server restarted, usually because it "
+                            "ran out of memory on a long page). Run it again, or use the DarkGuard browser extension "
+                            "for this page.")
+        db.commit()
+
+
 def _out(db: Session, s: ScanJob, full: bool = False) -> dict:
+    _expire_if_stuck(db, s)
     cfg = s.config or {}
     report = cfg.get("report") or {}
     out = {"id": str(s.id), "url": cfg.get("url"), "mode": cfg.get("mode", "browser"), "state": s.state, "created_at": s.created_at,
