@@ -9,13 +9,18 @@ const SCAN_TYPES = [
   ["subscription", "Subscription + cancellation journeys"], ["marketplace_page", "Marketplace page"], ["journey", "Custom journey"],
 ];
 const CATEGORIES = ["DRIP_PRICING", "BASKET_SNEAKING", "FALSE_URGENCY", "CONFIRM_SHAMING", "SUBSCRIPTION_TRAP"];
+// Journeys for the DeskNest demonstration store (demo-store/). Adjust the button texts for other sites.
 const TEMPLATES: Record<string, (b: string) => object[]> = {
   checkout: (b) => [{ name: "checkout", steps: [
     { action: "goto", url: `${b}/`, label: "Home" }, { action: "goto", url: `${b}/product`, label: "Product" },
-    { action: "click", text: "Add to cart", label: "Cart" }, { action: "click", text: "Proceed to checkout", label: "Checkout" }] }],
+    { action: "click", text: "No thanks, I prefer paying full price", label: "Popup closed" },
+    { action: "click", text: "Add to cart", label: "Cart" }, { action: "click", text: "Proceed to checkout", label: "Checkout" },
+    { action: "click", text: "Pay now", label: "Payment (never submitted)" }] }],
   subscription: (b) => [
-    { name: "signup", steps: [{ action: "goto", url: `${b}/subscribe`, label: "Offer" }, { action: "click", text: "Start free trial", label: "Subscribed" }] },
-    { name: "cancel", steps: [{ action: "goto", url: `${b}/account`, label: "Account" }, { action: "click", text: "Cancel", label: "Cancel 1" }] }],
+    { name: "signup", steps: [{ action: "goto", url: `${b}/club`, label: "Trial offer" }, { action: "click", text: "Start free trial", label: "Subscribed" }] },
+    { name: "cancel", steps: [{ action: "goto", url: `${b}/account`, label: "Account" },
+      { action: "click", text: "Manage membership", label: "Cancel 1" }, { action: "click", text: "Continue to cancel", label: "Cancel 2" },
+      { action: "click", text: "No, I still want to cancel", label: "Cancel 3" }, { action: "click", text: "Confirm cancellation", label: "Cancelled" }] }],
 };
 
 export function Scans() {
