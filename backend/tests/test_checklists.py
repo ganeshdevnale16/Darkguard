@@ -107,3 +107,65 @@ def test_review_workflow_rules_report_and_isolation(client, demo_shop):
     other_org = make_org(other, "Other Co")
     assert other.get(f"/orgs/{other_org}/compliance-reviews/{rid}").status_code == 404
     assert other.get(f"/orgs/{other_org}/compliance-reviews").json() == []
+
+
+def test_checkpoint_library_add_edit_remove_and_review_items(client):
+    owner = register(client, "Library Owner")
+    org = make_org(owner, "Library Co")
+    pm = add_member(owner, org, client, ["product_manager"], "PM")
+
+    lib = owner.get(f"/orgs/{org}/checkpoints").json()
+    assert len(lib["checkpoints"]) == 18 and all(c["source"] == "system" and c["active"] for c in lib["checkpoints"])
+    assert "mrp_shown" in lib["auto_checks"]
+
+    # add a checkpoint under a new framework, and one under an existing framework
+    assert pm.post(f"/orgs/{org}/checkpoints", {"requirement": "x", "framework": "FSSAI"}).status_code == 403
+    r = owner.post(f"/orgs/{org}/checkpoints", {"framework_label": "BIS Certification", "requirement": "ISI mark shown",
+                                                "details": "ISI mark and licence number on the pack",
+                                                "applies_to": ["packaged"], "auto_checks": []})
+    assert r.status_code == 201, r.text
+    custom = r.json()
+    assert custom["id"] == "CUS-01" and custom["framework"] == "BIS_CERTIFICATION" and custom["source"] == "custom"
+    r = owner.post(f"/orgs/{org}/checkpoints", {"code": "lm-04", "framework": "LEGAL_METROLOGY",
+                                                "requirement": "Customer care details", "applies_to": ["packaged"]})
+    assert r.status_code == 201 and r.json()["id"] == "LM-04"
+    assert owner.post(f"/orgs/{org}/checkpoints", {"code": "LM-04", "framework": "LEGAL_METROLOGY",
+                                                   "requirement": "dup"}).status_code == 409
+    assert owner.post(f"/orgs/{org}/checkpoints", {"framework": "NOPE", "requirement": "x"}).status_code == 422
+
+    # edit a built-in checkpoint's wording, switch another off
+    r = owner.patch(f"/orgs/{org}/checkpoints/LM-01", {"requirement": "MRP printed correctly on pack and listing"})
+    assert r.status_code == 200 and r.json()["edited"] is True
+    assert owner.delete(f"/orgs/{org}/checkpoints/LM-03").json()["result"] == "switched_off"
+
+    # a new review uses the library: edited wording, new checkpoints, switched-off one left out
+    rev = owner.post(f"/orgs/{org}/compliance-reviews", {"name": "Pack review", "product_types": ["packaged"]}).json()
+    detail = owner.get(f"/orgs/{org}/compliance-reviews/{rev['id']}").json()
+    by_id = {i["checkpoint"]["id"]: i for i in detail["items"]}
+    assert {"CUS-01", "LM-04", "LM-01"} <= set(by_id) and "LM-03" not in by_id
+    assert by_id["LM-01"]["checkpoint"]["requirement"].endswith("and listing")
+    assert detail["frameworks_catalog"]["BIS_CERTIFICATION"] == "BIS Certification"
+
+    # editing the library later does not change the existing review
+    owner.patch(f"/orgs/{org}/checkpoints/LM-01", {"requirement": "Changed again"})
+    again = owner.get(f"/orgs/{org}/compliance-reviews/{rev['id']}").json()
+    assert next(i for i in again["items"] if i["checkpoint"]["id"] == "LM-01")["checkpoint"]["requirement"].endswith("listing")
+
+    # add and remove items inside one review
+    r = owner.post(f"/orgs/{org}/compliance-reviews/{rev['id']}/items", {"code": "LM-03"})
+    assert r.status_code == 201, r.text
+    assert owner.post(f"/orgs/{org}/compliance-reviews/{rev['id']}/items", {"code": "LM-03"}).status_code == 409
+    assert owner.delete(f"/orgs/{org}/compliance-reviews/{rev['id']}/items/{r.json()['id']}").status_code == 200
+    item = by_id["CUS-01"]
+    owner.patch(f"/orgs/{org}/compliance-reviews/{rev['id']}/items/{item['id']}", {"status": "not_applicable",
+                                                                                  "notes": "not sold in packs"})
+    assert owner.delete(f"/orgs/{org}/compliance-reviews/{rev['id']}/items/{item['id']}").status_code == 409
+
+    # restore a built-in checkpoint; delete a custom one; the report still builds
+    r = owner.post(f"/orgs/{org}/checkpoints/LM-01/restore").json()
+    assert r["requirement"] == "MRP printed correctly" and r["active"] and not r["edited"]
+    assert owner.delete(f"/orgs/{org}/checkpoints/LM-04").json()["result"] == "deleted"
+    assert owner.c.get(f"/api/v1/orgs/{org}/compliance-reviews/{rev['id']}/report?format=xlsx",
+                       headers=owner.h()).status_code == 200
+    logs = owner.get(f"/orgs/{org}/audit-logs?action=checklist.checkpoint_added").json()
+    assert logs["total"] == 2

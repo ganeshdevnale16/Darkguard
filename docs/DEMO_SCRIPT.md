@@ -75,7 +75,9 @@ Switch the organization picker to **★ DeskNest Retail (Demo)**. A gold banner 
    category; checks that cannot run on listing content are greyed with the reason. Start the scan.
    (Workspaces created before this release: click **Sync** once to load the new SKUs; Myntra appears only in a
    newly created demo workspace.)
-5. **Compliance Checklists:** the ErgoLift stand launch review. 3 compliant with evidence, 2 gaps (claims and open
+5. **Compliance Checklists → Checkpoint library:** the 18 checkpoints from the review table (Legal Metrology, FSSAI,
+   Consumer Protection, Cosmetics). Show **Add checkpoint** (e.g. "ISI mark shown" under a new framework "BIS
+   Certification"), **Edit**, **Switch off**. Then **Reviews**: the ErgoLift stand launch review. 3 compliant with evidence, 2 gaps (claims and open
    dark patterns), maker-checker sign-off, **PDF / Excel report**.
 6. **Reports, Audit Logs** (hash-chained), **Users & Access** (roles), **Integrations & AI** (OpenAI, Claude, Gemini,
    Azure OpenAI, Microsoft Foundry).

@@ -606,6 +606,25 @@ class ChecklistItem(TimestampMixin, Base):
     auto_result: Mapped[dict | None] = mapped_column(JSONB)
     auto_summary: Mapped[str | None] = mapped_column(String(20))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Copy of the checkpoint (requirement, details, references...) when the item was added. Older items have
+    # none and fall back to the built-in pack.
+    checkpoint: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class ChecklistCheckpoint(TimestampMixin, Base):
+    """An organization's checkpoint library. Seeded from the built-in pack (source=system); the organization
+    edits, switches off or adds its own (source=custom). New reviews are built from the active ones."""
+
+    __tablename__ = "checklist_checkpoints"
+    __table_args__ = (UniqueConstraint("org_id", "code"),)
+    id: Mapped[uuid.UUID] = pk()
+    org_id: Mapped[uuid.UUID] = org_fk()
+    code: Mapped[str] = mapped_column(String(20))
+    data: Mapped[dict] = mapped_column(JSONB)
+    source: Mapped[str] = mapped_column(String(10), default="custom")  # system | custom
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    sort: Mapped[int] = mapped_column(Integer, default=1000)
 
 
 CHECKLIST_TABLES = ["compliance_reviews", "checklist_items"]
+LIBRARY_TABLES = ["checklist_checkpoints"]

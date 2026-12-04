@@ -18,12 +18,15 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import OrgContext, get_db, get_user, require
-from app.checklists import applicable, checkpoint, load_pack
+from app.checklists import checkpoint, load_pack
+from app.checklists import library as lib
+from app.checklists.auto import CHECKS as AUTO_CHECKS
 from app.checklists.auto import run as run_checks
 from app.checklists.auto import summarize
 from app.core import audit
 from app.evidence import storage
 from app.models import (
+    ChecklistCheckpoint,
     ChecklistItem,
     ComplianceReview,
     DigitalAsset,
@@ -94,8 +97,6 @@ def create_review(body: ReviewIn, ctx: OrgContext = Depends(require("checklist.m
     bad = set(body.product_types) - set(pack["product_types"])
     if bad:
         raise HTTPException(422, f"unknown product types {sorted(bad)}; use {sorted(pack['product_types'])}")
-    if body.frameworks and set(body.frameworks) - set(pack["frameworks"]):
-        raise HTTPException(422, f"frameworks must be from {sorted(pack['frameworks'])}")
     if body.asset_id:
         a = db.get(DigitalAsset, body.asset_id)
         if not a or a.org_id != ctx.org_id:
@@ -104,7 +105,10 @@ def create_review(body: ReviewIn, ctx: OrgContext = Depends(require("checklist.m
         li = db.get(MarketplaceListing, body.listing_id)
         if not li or li.org_id != ctx.org_id:
             raise HTTPException(422, "marketplace listing not found in this organization")
-    cps = applicable(PACK, body.product_types, body.frameworks)
+    rows = lib.ensure_library(db, ctx.org_id)
+    if body.frameworks and set(body.frameworks) - set(lib.frameworks(rows)):
+        raise HTTPException(422, f"frameworks must be from {sorted(lib.frameworks(rows))}")
+    cps = lib.applicable(rows, body.product_types, body.frameworks)
     if not cps:
         raise HTTPException(422, "no checkpoints apply to that selection")
     r = ComplianceReview(org_id=ctx.org_id, pack=PACK, pack_version=pack["version"], created_by=ctx.user_id,
@@ -112,7 +116,7 @@ def create_review(body: ReviewIn, ctx: OrgContext = Depends(require("checklist.m
     db.add(r)
     db.flush()
     for c in cps:
-        db.add(ChecklistItem(org_id=ctx.org_id, review_id=r.id, checkpoint_id=c["id"]))
+        db.add(ChecklistItem(org_id=ctx.org_id, review_id=r.id, checkpoint_id=c["id"], checkpoint=c))
     db.flush()
     audit.record(db, ctx.audit, "checklist.review_created", org_id=ctx.org_id, resource_type="compliance_review",
                  resource_id=r.id, after={**body.model_dump(mode="json"), "items": len(cps)})
@@ -129,8 +133,20 @@ def list_reviews(ctx: OrgContext = Depends(require("finding.view")), db: Session
     return [review_out(r, items.get(r.id, [])) for r in reviews]
 
 
+def _cp(i: ChecklistItem) -> dict:
+    """The item's own copy of its checkpoint; older items fall back to the built-in pack."""
+    if i.checkpoint:
+        return i.checkpoint
+    try:
+        return checkpoint(PACK, i.checkpoint_id)
+    except KeyError:
+        return {"id": i.checkpoint_id, "framework": "OTHER", "pillar": "", "section": "", "requirement": i.checkpoint_id,
+                "details": "", "evidence_required": "", "reference_submitted": "", "reference_suggested": "",
+                "reference_note": "", "reference_verified": False, "applies_to": ["all"], "auto_checks": []}
+
+
 def item_out(i: ChecklistItem, names: dict, evidence: dict) -> dict:
-    cp = checkpoint(PACK, i.checkpoint_id)
+    cp = _cp(i)
     return {"id": str(i.id), "checkpoint": cp, "status": i.status, "owner_id": i.owner_id,
             "owner_name": names.get(i.owner_id), "reviewer_id": i.reviewer_id, "reviewer_name": names.get(i.reviewer_id),
             "due_date": i.due_date, "notes": i.notes, "reviewed_at": i.reviewed_at, "auto_result": i.auto_result,
@@ -154,7 +170,11 @@ def get_review(rid: uuid.UUID, ctx: OrgContext = Depends(require("finding.view")
     names = _names(db, ctx.org_id)
     out = review_out(r, items)
     out["items"] = [item_out(i, names, evidence) for i in items]
-    out["frameworks_catalog"] = load_pack(PACK)["frameworks"]
+    catalog = lib.frameworks(lib.ensure_library(db, ctx.org_id))
+    for it in out["items"]:
+        fw = it["checkpoint"]["framework"]
+        catalog.setdefault(fw, it["checkpoint"].get("framework_label") or fw)
+    out["frameworks_catalog"] = catalog
     out["pack_status"] = {"status": load_pack(PACK)["status"], "note": load_pack(PACK)["status_note"]}
     return out
 
@@ -280,7 +300,7 @@ def auto_check(rid: uuid.UUID, ctx: OrgContext = Depends(require("checklist.mana
             Finding.org_id == ctx.org_id, Finding.asset_id == r.asset_id, Finding.status.in_(OPEN_FINDINGS)))
     checked = 0
     for i in _items(db, r.id):
-        ids = checkpoint(PACK, i.checkpoint_id)["auto_checks"]
+        ids = [x for x in _cp(i).get("auto_checks", []) if x in AUTO_CHECKS]
         if not ids:
             continue
         results = run_checks(ids, text, links, context)
@@ -324,7 +344,8 @@ def report(rid: uuid.UUID, format: str = Query("pdf", pattern="^(pdf|xlsx)$"),
     detail = get_review(rid, ctx, db)
     org = db.get(Organization, ctx.org_id)
     data = (build_checklist_pdf if format == "pdf" else build_checklist_xlsx)(
-        {"org": {"name": org.name, "legal_name": org.legal_name}, "review": detail, "pack": load_pack(PACK)})
+        {"org": {"name": org.name, "legal_name": org.legal_name}, "review": detail,
+         "pack": {**load_pack(PACK), "frameworks": detail["frameworks_catalog"]}})
     ctype = "application/pdf" if format == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     ev = storage.store(db, org_id=ctx.org_id, scan_id=None, evidence_type="report_file", data=data, content_type=ctype,
                        source="report", captured_by=ctx.user_id, meta={"report_type": "compliance_checklist",
@@ -334,3 +355,191 @@ def report(rid: uuid.UUID, format: str = Query("pdf", pattern="^(pdf|xlsx)$"),
     return Response(data, media_type=ctype, headers={
         "Content-Disposition": f'attachment; filename="compliance-review-{str(rid)[:8]}.{format}"',
         "X-Report-SHA256": ev.sha256})
+
+
+# ---------------------------------------------------------------- checkpoint library (add / edit / remove)
+class CheckpointIn(BaseModel):
+    code: str | None = Field(default=None, max_length=20)
+    framework: str | None = Field(default=None, max_length=40)  # existing framework key
+    framework_label: str | None = Field(default=None, max_length=120)  # or a new framework by name
+    pillar: str = Field(default="", max_length=300)
+    section: str = Field(default="", max_length=200)
+    requirement: str = Field(min_length=2, max_length=300)
+    details: str = Field(default="", max_length=4000)
+    evidence_required: str = Field(default="", max_length=2000)
+    reference_submitted: str = Field(default="", max_length=2000)
+    reference_suggested: str = Field(default="", max_length=2000)
+    reference_note: str = Field(default="", max_length=2000)
+    applies_to: list[str] = Field(default=["all"], min_length=1)
+    auto_checks: list[str] = []
+
+
+class CheckpointPatch(BaseModel):
+    framework: str | None = Field(default=None, max_length=40)
+    framework_label: str | None = Field(default=None, max_length=120)
+    pillar: str | None = Field(default=None, max_length=300)
+    section: str | None = Field(default=None, max_length=200)
+    requirement: str | None = Field(default=None, min_length=2, max_length=300)
+    details: str | None = Field(default=None, max_length=4000)
+    evidence_required: str | None = Field(default=None, max_length=2000)
+    reference_submitted: str | None = Field(default=None, max_length=2000)
+    reference_suggested: str | None = Field(default=None, max_length=2000)
+    reference_note: str | None = Field(default=None, max_length=2000)
+    applies_to: list[str] | None = None
+    auto_checks: list[str] | None = None
+    active: bool | None = None
+
+
+def lib_out(r: ChecklistCheckpoint) -> dict:
+    return {**lib.as_checkpoint(r), "source": r.source, "active": r.active,
+            "edited": r.source == "system" and _differs_from_pack(r)}
+
+
+def _differs_from_pack(r: ChecklistCheckpoint) -> bool:
+    try:
+        base = checkpoint(PACK, r.code)
+    except KeyError:
+        return False
+    return any(r.data.get(k) != base.get(k) for k in (*lib.TEXT_FIELDS, "framework", "applies_to", "auto_checks"))
+
+
+def _validate(values: dict, rows) -> dict:
+    pack = load_pack(PACK)
+    if "applies_to" in values and values["applies_to"] is not None:
+        bad = set(values["applies_to"]) - set(pack["product_types"])
+        if bad:
+            raise HTTPException(422, f"applies_to must be from {sorted(pack['product_types'])}")
+    if values.get("auto_checks"):
+        bad = set(values["auto_checks"]) - set(AUTO_CHECKS)
+        if bad:
+            raise HTTPException(422, f"unknown automatic checks {sorted(bad)}")
+    label = (values.pop("framework_label", None) or "").strip()
+    if label:
+        values["framework"], values["framework_label"] = lib.framework_key(label), label
+    elif values.get("framework") and values["framework"] not in lib.frameworks(rows):
+        raise HTTPException(422, f"framework must be one of {sorted(lib.frameworks(rows))}, or give framework_label")
+    return values
+
+
+def _lib_row(db, ctx, code: str) -> ChecklistCheckpoint:
+    lib.ensure_library(db, ctx.org_id)
+    row = db.scalar(select(ChecklistCheckpoint).where(ChecklistCheckpoint.org_id == ctx.org_id,
+                                                      ChecklistCheckpoint.code == code.upper()))
+    if not row:
+        raise HTTPException(404, "checkpoint not found")
+    return row
+
+
+@router.get("/orgs/{org_id}/checkpoints")
+def list_checkpoints(ctx: OrgContext = Depends(require("finding.view")), db: Session = Depends(get_db)):
+    rows = lib.ensure_library(db, ctx.org_id)
+    pack = load_pack(PACK)
+    return {"checkpoints": [lib_out(r) for r in rows], "frameworks": lib.frameworks(rows),
+            "product_types": pack["product_types"], "auto_checks": {k: v["label"] for k, v in AUTO_CHECKS.items()},
+            "pack": {"name": pack["pack"], "version": pack["version"], "status": pack["status"]}}
+
+
+@router.post("/orgs/{org_id}/checkpoints", status_code=201)
+def add_checkpoint(body: CheckpointIn, ctx: OrgContext = Depends(require("checklist.manage")),
+                   db: Session = Depends(get_db)):
+    rows = lib.ensure_library(db, ctx.org_id)
+    values = _validate(body.model_dump(exclude={"code"}), rows)
+    if not values.get("framework"):
+        raise HTTPException(422, "choose a framework or type a new framework name")
+    code = (body.code or "").strip().upper() or lib.next_code(rows)
+    if not lib.CODE_RE.match(code):
+        raise HTTPException(422, "code: 2-20 capital letters, digits or dashes, e.g. CUS-01")
+    if code in {r.code for r in rows}:
+        raise HTTPException(409, f"checkpoint {code} already exists")
+    values.setdefault("framework_label", lib.frameworks(rows).get(values["framework"]))
+    values["reference_verified"] = False
+    row = ChecklistCheckpoint(org_id=ctx.org_id, code=code, data=values, source="custom", active=True,
+                              sort=max([r.sort for r in rows] + [0]) + 10)
+    db.add(row)
+    db.flush()
+    audit.record(db, ctx.audit, "checklist.checkpoint_added", org_id=ctx.org_id, resource_type="checklist_checkpoint",
+                 resource_id=row.id, after={"code": code, **values})
+    return lib_out(row)
+
+
+@router.patch("/orgs/{org_id}/checkpoints/{code}")
+def edit_checkpoint(code: str, body: CheckpointPatch, ctx: OrgContext = Depends(require("checklist.manage")),
+                    db: Session = Depends(get_db)):
+    row = _lib_row(db, ctx, code)
+    changes = body.model_dump(exclude_unset=True)
+    active = changes.pop("active", None)
+    values = _validate({k: v for k, v in changes.items() if v is not None or k == "framework_label"},
+                       lib.ensure_library(db, ctx.org_id))
+    before = {"active": row.active, **{k: row.data.get(k) for k in values}}
+    row.data = {**row.data, **values}
+    if active is not None:
+        row.active = active
+    audit.record(db, ctx.audit, "checklist.checkpoint_edited", org_id=ctx.org_id, resource_type="checklist_checkpoint",
+                 resource_id=row.id, before=before, after={"code": row.code, "active": row.active, **values})
+    return lib_out(row)
+
+
+@router.delete("/orgs/{org_id}/checkpoints/{code}")
+def remove_checkpoint(code: str, ctx: OrgContext = Depends(require("checklist.manage")), db: Session = Depends(get_db)):
+    """Custom checkpoints are deleted; built-in ones are switched off (they can be switched on again)."""
+    row = _lib_row(db, ctx, code)
+    if row.source == "system":
+        row.active = False
+        result = "switched_off"
+    else:
+        db.delete(row)
+        result = "deleted"
+    audit.record(db, ctx.audit, "checklist.checkpoint_removed", org_id=ctx.org_id, resource_type="checklist_checkpoint",
+                 resource_id=row.id, after={"code": row.code, "result": result})
+    return {"code": row.code, "result": result}
+
+
+@router.post("/orgs/{org_id}/checkpoints/{code}/restore")
+def restore_checkpoint(code: str, ctx: OrgContext = Depends(require("checklist.manage")), db: Session = Depends(get_db)):
+    """Puts a built-in checkpoint back to the pack's wording and switches it on."""
+    row = _lib_row(db, ctx, code)
+    if row.source != "system":
+        raise HTTPException(409, "only built-in checkpoints can be restored")
+    row.data, row.active = dict(checkpoint(PACK, row.code)), True
+    audit.record(db, ctx.audit, "checklist.checkpoint_restored", org_id=ctx.org_id,
+                 resource_type="checklist_checkpoint", resource_id=row.id, after={"code": row.code})
+    return lib_out(row)
+
+
+# ---------------------------------------------------------------- add / remove items in one review
+class ItemAdd(BaseModel):
+    code: str = Field(min_length=2, max_length=20)
+
+
+@router.post("/orgs/{org_id}/compliance-reviews/{rid}/items", status_code=201)
+def add_item(rid: uuid.UUID, body: ItemAdd, ctx: OrgContext = Depends(require("checklist.manage")),
+             db: Session = Depends(get_db)):
+    r = _review(db, ctx, rid)
+    if r.status == "completed":
+        raise HTTPException(409, "review is signed off; reopen it to make changes")
+    row = _lib_row(db, ctx, body.code)
+    if row.code in {i.checkpoint_id for i in _items(db, r.id)}:
+        raise HTTPException(409, f"{row.code} is already in this review")
+    cp = lib.as_checkpoint(row)
+    i = ChecklistItem(org_id=ctx.org_id, review_id=r.id, checkpoint_id=row.code, checkpoint=cp)
+    db.add(i)
+    db.flush()
+    audit.record(db, ctx.audit, "checklist.item_added", org_id=ctx.org_id, resource_type="checklist_item",
+                 resource_id=i.id, after={"review_id": str(r.id), "checkpoint": row.code})
+    return {"id": str(i.id), "checkpoint": cp, "status": i.status}
+
+
+@router.delete("/orgs/{org_id}/compliance-reviews/{rid}/items/{iid}")
+def remove_item(rid: uuid.UUID, iid: uuid.UUID, ctx: OrgContext = Depends(require("checklist.manage")),
+                db: Session = Depends(get_db)):
+    r, i = _item(db, ctx, rid, iid)
+    if r.status == "completed":
+        raise HTTPException(409, "review is signed off; reopen it to make changes")
+    if i.evidence_ids or i.status in ("compliant", "gap", "not_applicable"):
+        raise HTTPException(409, "this item already has evidence or a decision; mark it Not applicable with a note "
+                                 "instead, so the record is kept")
+    audit.record(db, ctx.audit, "checklist.item_removed", org_id=ctx.org_id, resource_type="checklist_item",
+                 resource_id=i.id, before={"checkpoint": i.checkpoint_id, "status": i.status, "notes": i.notes},
+                 after={"review_id": str(r.id)})
+    db.delete(i)
+    return {"removed": i.checkpoint_id}

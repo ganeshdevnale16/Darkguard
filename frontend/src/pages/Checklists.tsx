@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { blobUrl, download, get, patch, post, upload } from "../api";
+import { Fragment, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { blobUrl, del, download, get, patch, post, upload } from "../api";
 import { useAuth } from "../auth";
 import { Badge, Empty, ErrorBox, Field, Loading, Page, Success, Table, fmtDate, short, useAction, useLoad } from "../components/ui";
 
@@ -38,12 +38,31 @@ function Progress({ c }: { c: any }) {
 
 export function Checklists() {
   const { org, can } = useAuth();
+  const [sp, setSp] = useSearchParams();
+  const tab = sp.get("tab") === "library" ? "library" : "reviews";
   const list = useLoad(() => get(`/orgs/${org!.id}/compliance-reviews`), [org?.id]);
   const [open, setOpen] = useState(false);
+  const tabs = (
+    <div className="flex gap-1 border-b border-slate-200">
+      {[["reviews", "Reviews"], ["library", "Checkpoint library"]].map(([k, l]) => (
+        <button key={k} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? "border-gold font-semibold text-navy" : "border-transparent text-slate-500 hover:text-navy"}`}
+          onClick={() => setSp(k === "library" ? { tab: "library" } : {})}>{l}</button>
+      ))}
+    </div>
+  );
+  if (tab === "library") {
+    return (
+      <Page title="Compliance Checklists" subtitle="The checkpoints every new review is built from. Add your own, edit the wording, or switch checkpoints off.">
+        {tabs}
+        <CheckpointLibrary />
+      </Page>
+    );
+  }
   return (
     <Page title="Compliance Checklists"
-      subtitle="Product compliance reviews: Legal Metrology, FSSAI, Consumer Protection & E-Commerce, Cosmetics. People decide each item on evidence; automatic page checks are hints."
+      subtitle="Product compliance reviews against your checkpoint library (Legal Metrology, FSSAI, Consumer Protection & E-Commerce, Cosmetics and any you add). People decide each item on evidence; automatic page checks are hints."
       actions={can("checklist.manage") && <button className="btn" onClick={() => setOpen(!open)}>{open ? "Close" : "New review"}</button>}>
+      {tabs}
       {open && <NewReview />}
       <ErrorBox error={list.error} onRetry={list.reload} />
       {list.loading ? <Loading /> : !list.data?.length ? <Empty title="No compliance reviews yet">Create one per product or product line.</Empty> : (
@@ -67,7 +86,7 @@ export function Checklists() {
 function NewReview() {
   const { org } = useAuth();
   const nav = useNavigate();
-  const pack = useLoad(() => get("/checklists/packs"), []);
+  const pack = useLoad(() => get(`/orgs/${org!.id}/checkpoints`), [org?.id]);
   const assets = useLoad(() => get(`/orgs/${org!.id}/assets`), [org?.id]);
   const [f, setF] = useState<any>({ name: "", product_name: "", brand: "", sku: "", product_url: "", asset_id: "" });
   const [types, setTypes] = useState<string[]>(["packaged"]);
@@ -76,7 +95,7 @@ function NewReview() {
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
   if (pack.loading) return <Loading />;
   const p = pack.data;
-  const count = p ? p.checkpoints.filter((c: any) => (!fws.length || fws.includes(c.framework)) && (c.applies_to.includes("all") || c.applies_to.some((t: string) => types.includes(t)))).length : 0;
+  const count = p ? p.checkpoints.filter((c: any) => c.active && (!fws.length || fws.includes(c.framework)) && (c.applies_to.includes("all") || c.applies_to.some((t: string) => types.includes(t)))).length : 0;
   return (
     <form className="card space-y-3" onSubmit={(e) => { e.preventDefault(); a.run(async () => {
       const body: any = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ""));
@@ -111,7 +130,7 @@ function NewReview() {
         </Field>
         <Field label="Product page URL (optional)" hint="Must be on the linked website's domain"><input className="input" type="url" value={f.product_url} onChange={set("product_url")} /></Field>
       </div>
-      <p className="text-sm text-slate-600">{count} checklist items will be created.</p>
+      <p className="text-sm text-slate-600">{count} checklist items will be created from your checkpoint library. <Link className="text-navy underline" to="/checklists?tab=library">Manage checkpoints</Link></p>
       <ErrorBox error={a.error} />
       <button className="btn" disabled={a.busy || !types.length || !count}>Create review</button>
     </form>
@@ -131,6 +150,7 @@ export function ChecklistDetail() {
   const done = r.status === "completed";
   const act = (fn: () => Promise<unknown>, msg?: string) => a.run(async () => { await fn(); d.reload(); }, msg);
   const items = r.items.filter((i: any) => !filter || i.status === filter);
+  const inReview = new Set<string>(r.items.map((i: any) => i.checkpoint.id));
   const groups: Record<string, any[]> = {};
   items.forEach((i: any) => { (groups[i.checkpoint.framework] ??= []).push(i); });
   return (
@@ -165,6 +185,7 @@ export function ChecklistDetail() {
           {list.map((i: any) => <ItemCard key={i.id} item={i} reviewId={id!} members={members.data ?? []} locked={done} onChange={d.reload} />)}
         </div>
       ))}
+      {can("checklist.manage") && !done && <AddItem reviewId={id!} exclude={inReview} onAdded={d.reload} />}
       {!items.length && <Empty title="No items with this status" />}
     </Page>
   );
@@ -190,7 +211,12 @@ function ItemCard({ item, reviewId, members, locked, onChange }: { item: any; re
             {item.auto_summary && <span className={`rounded border px-1.5 py-0.5 text-xs ${AUTO_STYLE[item.auto_summary]}`}>Auto: {AUTO_LABEL[item.auto_summary]}</span>}</div>
           <div className="text-xs text-slate-500">{cp.pillar} · {cp.section}</div>
         </div>
-        <div className="text-xs text-slate-500">Owner: {item.owner_name ?? "—"}{item.due_date ? ` · due ${item.due_date.slice(0, 10)}` : ""}{item.reviewer_name ? ` · decided by ${item.reviewer_name}` : ""}</div>
+        <div className="flex items-center gap-3 text-xs text-slate-500">
+          <span>Owner: {item.owner_name ?? "—"}{item.due_date ? ` · due ${item.due_date.slice(0, 10)}` : ""}{item.reviewer_name ? ` · decided by ${item.reviewer_name}` : ""}</span>
+          {!locked && can("checklist.manage") && !item.evidence.length && ["not_started", "in_review"].includes(item.status) && (
+            <button className="text-red-700 hover:underline" disabled={a.busy} onClick={() => confirm(`Remove ${cp.id} from this review?`) && act(() => del(base), "Removed from this review.")}>Remove</button>
+          )}
+        </div>
       </div>
       <p>{cp.details}</p>
       <p className="text-xs"><b>Evidence required:</b> {cp.evidence_required}</p>
@@ -248,5 +274,153 @@ function ItemCard({ item, reviewId, members, locked, onChange }: { item: any; re
       <ErrorBox error={a.error} />
       <Success message={a.ok} />
     </div>
+  );
+}
+
+/** Adds a checkpoint from the library to one review. */
+function AddItem({ reviewId, exclude, onAdded }: { reviewId: string; exclude: Set<string>; onAdded: () => void }) {
+  const { org } = useAuth();
+  const libr = useLoad(() => get(`/orgs/${org!.id}/checkpoints`), [org?.id]);
+  const [code, setCode] = useState("");
+  const a = useAction();
+  const options = (libr.data?.checkpoints ?? []).filter((c: any) => c.active && !exclude.has(c.id));
+  return (
+    <div className="card flex flex-wrap items-end gap-2 text-sm">
+      <Field label="Add a checkpoint to this review">
+        <select className="input w-96" value={code} onChange={(e) => setCode(e.target.value)}>
+          <option value="">Choose from the library…</option>
+          {options.map((c: any) => <option key={c.id} value={c.id}>{c.id} · {c.requirement} ({libr.data.frameworks[c.framework] ?? c.framework})</option>)}
+        </select>
+      </Field>
+      <button className="btn" disabled={!code || a.busy} onClick={() => a.run(async () => { await post(`/orgs/${org!.id}/compliance-reviews/${reviewId}/items`, { code }); setCode(""); onAdded(); }, "Checkpoint added.")}>Add</button>
+      <Link className="pb-2 text-xs text-navy underline" to="/checklists?tab=library">New checkpoint in the library</Link>
+      <ErrorBox error={a.error} />
+      <Success message={a.ok} />
+    </div>
+  );
+}
+
+const EMPTY_CP = { code: "", framework: "", framework_label: "", pillar: "", section: "", requirement: "", details: "", evidence_required: "",
+  reference_submitted: "", reference_suggested: "", reference_note: "", applies_to: ["all"] as string[], auto_checks: [] as string[] };
+
+/** The organization's checkpoints: built-in ones from the customer's review table plus custom ones. */
+function CheckpointLibrary() {
+  const { org, can } = useAuth();
+  const d = useLoad(() => get(`/orgs/${org!.id}/checkpoints`), [org?.id]);
+  const [editing, setEditing] = useState<string | null>(null); // checkpoint id, "new", or null
+  const [q, setQ] = useState("");
+  const [showOff, setShowOff] = useState(true);
+  const a = useAction();
+  const manage = can("checklist.manage");
+  if (d.loading && !d.data) return <Loading />;
+  if (d.error) return <ErrorBox error={d.error} onRetry={d.reload} />;
+  const L = d.data;
+  const act = (fn: () => Promise<unknown>, msg: string) => a.run(async () => { await fn(); d.reload(); }, msg);
+  const term = q.trim().toLowerCase();
+  const rows = L.checkpoints.filter((c: any) => (showOff || c.active) && (!term || `${c.id} ${c.requirement} ${c.details} ${c.section}`.toLowerCase().includes(term)));
+  const groups: Record<string, any[]> = {};
+  rows.forEach((c: any) => { (groups[c.framework] ??= []).push(c); });
+  const active = L.checkpoints.filter((c: any) => c.active).length;
+  return (
+    <div className="space-y-3">
+      <div className="card flex flex-wrap items-center gap-3 text-sm">
+        <span><b>{active}</b> active of {L.checkpoints.length} checkpoints · {Object.keys(L.frameworks).length} frameworks</span>
+        <input className="input w-64" placeholder="Search checkpoints" value={q} onChange={(e) => setQ(e.target.value)} />
+        <label className="flex items-center gap-1 text-xs text-slate-600"><input type="checkbox" checked={showOff} onChange={(e) => setShowOff(e.target.checked)} />Show switched-off</label>
+        {manage && <button className="btn ml-auto" onClick={() => setEditing(editing === "new" ? null : "new")}>{editing === "new" ? "Close" : "Add checkpoint"}</button>}
+      </div>
+      <p className="text-xs text-slate-500">Built-in checkpoints come from your compliance review table (references marked "to verify" until counsel confirms them). Changes here apply to new reviews; existing reviews keep the wording they were created with. Use "Add a checkpoint" inside a review to add one there.</p>
+      {editing === "new" && <CheckpointForm lib={L} initial={EMPTY_CP} onDone={() => { setEditing(null); d.reload(); }} />}
+      <ErrorBox error={a.error} />
+      <Success message={a.ok} />
+      {Object.entries(groups).map(([fw, list]) => (
+        <div key={fw} className="space-y-1">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-navy">{L.frameworks[fw] ?? fw} <span className="font-normal normal-case text-slate-400">({list.length})</span></h2>
+          <div className="overflow-x-auto rounded-md border border-slate-200 bg-white">
+            <table className="w-full">
+              <thead className="bg-mist"><tr>{["Code", "Checkpoint", "Applies to", "Auto", "Source", ""].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
+              <tbody>
+                {list.map((c: any) => (<Fragment key={c.id}>
+                  <tr className={`border-t border-slate-100 ${c.active ? "" : "opacity-50"}`}>
+                    <td className="td font-mono text-xs">{c.id}</td>
+                    <td className="td"><div className="font-medium">{c.requirement}</div><div className="text-xs text-slate-500">{c.section}{c.details ? ` · ${c.details}` : ""}</div></td>
+                    <td className="td text-xs">{c.applies_to.map((t: string) => L.product_types[t] ?? t).join(", ")}</td>
+                    <td className="td text-xs">{c.auto_checks.length || "—"}</td>
+                    <td className="td text-xs">{c.source === "custom" ? <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-800">Custom</span> : c.edited ? <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">Built-in, edited</span> : "Built-in"}{!c.active && <div className="text-slate-500">Switched off</div>}</td>
+                    <td className="td whitespace-nowrap text-xs">
+                      {manage && <div className="flex gap-2">
+                        <button className="text-navy hover:underline" onClick={() => setEditing(editing === c.id ? null : c.id)}>{editing === c.id ? "Close" : "Edit"}</button>
+                        {c.active
+                          ? <button className="text-red-700 hover:underline" disabled={a.busy} onClick={() => confirm(c.source === "custom" ? `Delete ${c.id}? Existing reviews keep their copy.` : `Switch off ${c.id}? New reviews will leave it out.`) && act(() => del(`/orgs/${org!.id}/checkpoints/${c.id}`), c.source === "custom" ? `${c.id} deleted.` : `${c.id} switched off.`)}>{c.source === "custom" ? "Delete" : "Switch off"}</button>
+                          : <button className="text-navy hover:underline" disabled={a.busy} onClick={() => act(() => patch(`/orgs/${org!.id}/checkpoints/${c.id}`, { active: true }), `${c.id} switched on.`)}>Switch on</button>}
+                        {c.source === "system" && c.edited && <button className="text-slate-600 hover:underline" disabled={a.busy} onClick={() => act(() => post(`/orgs/${org!.id}/checkpoints/${c.id}/restore`), `${c.id} restored to the original wording.`)}>Restore original</button>}
+                      </div>}
+                    </td>
+                  </tr>
+                  {editing === c.id && <tr><td colSpan={6} className="bg-mist p-3"><CheckpointForm lib={L} initial={{ ...EMPTY_CP, ...c, code: c.id, framework_label: "" }} existing onDone={() => { setEditing(null); d.reload(); }} /></td></tr>}
+                </Fragment>))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ))}
+      {!rows.length && <Empty title="No checkpoints match" />}
+    </div>
+  );
+}
+
+function CheckpointForm({ lib, initial, existing, onDone }: { lib: any; initial: typeof EMPTY_CP; existing?: boolean; onDone: () => void }) {
+  const { org } = useAuth();
+  const [f, setF] = useState<typeof EMPTY_CP>(initial);
+  const [newFw, setNewFw] = useState(false);
+  const a = useAction();
+  const set = (k: keyof typeof EMPTY_CP) => (e: any) => setF({ ...f, [k]: e.target.value });
+  const toggle = (k: "applies_to" | "auto_checks", v: string, on: boolean) => setF({ ...f, [k]: on ? [...f[k], v] : f[k].filter((x) => x !== v) });
+  return (
+    <form className="card space-y-3 text-sm" onSubmit={(e) => { e.preventDefault(); a.run(async () => {
+      const { code, framework, framework_label, ...rest } = f;
+      const body: any = { ...rest, ...(newFw ? { framework_label } : { framework }) };
+      if (existing) await patch(`/orgs/${org!.id}/checkpoints/${code}`, body);
+      else await post(`/orgs/${org!.id}/checkpoints`, { ...body, code: code || undefined });
+      onDone();
+    }); }}>
+      <div className="grid gap-3 md:grid-cols-4">
+        <Field label="Code" hint={existing ? undefined : "Optional; e.g. LM-04. Left empty: CUS-01, CUS-02…"}><input className="input font-mono" value={f.code} onChange={set("code")} disabled={existing} /></Field>
+        <Field label="Framework">
+          {newFw ? <input className="input" placeholder="New framework name, e.g. BIS Certification" value={f.framework_label} onChange={set("framework_label")} required />
+            : <select className="input" value={f.framework} onChange={(e) => e.target.value === "__new" ? setNewFw(true) : setF({ ...f, framework: e.target.value })} required>
+                <option value="">Choose…</option>
+                {Object.entries(lib.frameworks).map(([k, v]: any) => <option key={k} value={k}>{v}</option>)}
+                <option value="__new">+ New framework…</option>
+              </select>}
+        </Field>
+        <Field label="Law / rules (pillar)"><input className="input" value={f.pillar} onChange={set("pillar")} placeholder="e.g. BIS Act 2016" /></Field>
+        <Field label="Section"><input className="input" value={f.section} onChange={set("section")} placeholder="e.g. Packaging & Labelling" /></Field>
+      </div>
+      <Field label="Requirement (checkpoint)"><input className="input" value={f.requirement} onChange={set("requirement")} required minLength={2} /></Field>
+      <div className="grid gap-3 md:grid-cols-2">
+        <Field label="Details / what to check"><textarea className="input h-20" value={f.details} onChange={set("details")} /></Field>
+        <Field label="Evidence required"><textarea className="input h-20" value={f.evidence_required} onChange={set("evidence_required")} /></Field>
+        <Field label="Legal reference"><textarea className="input h-16" value={f.reference_submitted} onChange={set("reference_submitted")} /></Field>
+        <Field label="Suggested reference / note (optional)"><textarea className="input h-16" value={f.reference_suggested} onChange={set("reference_suggested")} /></Field>
+      </div>
+      <fieldset>
+        <legend className="label">Applies to product types</legend>
+        <div className="flex flex-wrap gap-4">{Object.entries(lib.product_types).map(([k, v]: any) => (
+          <label key={k} className="flex items-center gap-1"><input type="checkbox" checked={f.applies_to.includes(k)} onChange={(e) => toggle("applies_to", k, e.target.checked)} />{v}</label>
+        ))}</div>
+      </fieldset>
+      <fieldset>
+        <legend className="label">Automatic product-page checks (optional hints)</legend>
+        <div className="flex flex-wrap gap-4">{Object.entries(lib.auto_checks).map(([k, v]: any) => (
+          <label key={k} className="flex items-center gap-1"><input type="checkbox" checked={f.auto_checks.includes(k)} onChange={(e) => toggle("auto_checks", k, e.target.checked)} />{v}</label>
+        ))}</div>
+      </fieldset>
+      <ErrorBox error={a.error} />
+      <div className="flex gap-2">
+        <button className="btn" disabled={a.busy || !f.applies_to.length}>{existing ? "Save changes" : "Add checkpoint"}</button>
+        <button type="button" className="btn-ghost" onClick={onDone}>Cancel</button>
+      </div>
+    </form>
   );
 }
