@@ -202,7 +202,7 @@ def build():
     (wk / "darkguard-verify.txt").write_text(TOKEN + "\n")
     (OUT / "vercel.json").write_text('{\n  "cleanUrls": true,\n  "trailingSlash": false,\n  "headers": [{"source": "/(.*)", '
                                      '"headers": [{"key": "X-Robots-Tag", "value": "noindex"}]}]\n}\n')
-    (OUT / "robots.txt").write_text("User-agent: *\nDisallow: /\n")
+    (OUT / "robots.txt").write_text("User-agent: DarkGuardBot\nAllow: /\n\nUser-agent: *\nDisallow: /\n")
     print("built", len(PAGES), "pages into", OUT)
 
 

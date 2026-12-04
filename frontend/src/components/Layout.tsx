@@ -8,6 +8,7 @@ const NAV: { to: string; label: string; perm?: string }[] = [
   { to: "/organization", label: "Organization", perm: "dashboard.view" },
   { to: "/assets", label: "Digital Assets", perm: "dashboard.view" },
   { to: "/marketplaces", label: "Marketplace Monitor", perm: "dashboard.view" },
+  { to: "/quick-check", label: "Quick Check", perm: "finding.view" },
   { to: "/scans", label: "Scan Engine", perm: "finding.view" },
   { to: "/findings", label: "Findings", perm: "finding.view" },
   { to: "/checklists", label: "Compliance Checklists", perm: "finding.view" },

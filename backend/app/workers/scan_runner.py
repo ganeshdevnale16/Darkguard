@@ -33,6 +33,26 @@ def _progress(org_id, scan_id, **fields):
             setattr(scan, k, v)
 
 
+def store_captures(db, org_id, scan_id, captures, device: str = "desktop", locale: str = "en-IN") -> list[Capture]:
+    """Stores screenshot, DOM and extracted data of each captured page as hashed evidence."""
+    caps: list[Capture] = []
+    for c in captures:
+        shot = storage.store(db, org_id=org_id, scan_id=scan_id, evidence_type="screenshot_full", data=c.screenshot,
+                             content_type="image/png", url=c.url, meta={"step": c.label, "journey": c.journey,
+                                                                        "device": device, "locale": locale})
+        dom = storage.store(db, org_id=org_id, scan_id=scan_id, evidence_type="dom_snapshot", data=c.dom,
+                            content_type="text/html", url=c.url, meta={"step": c.label, "journey": c.journey})
+        extracted = storage.store(db, org_id=org_id, scan_id=scan_id, evidence_type="extracted_text",
+                                  data=json.dumps(c.data, ensure_ascii=False).encode(), content_type="application/json",
+                                  url=c.url, meta={"step": c.label, "journey": c.journey})
+        db.add(PageCapture(org_id=org_id, scan_id=scan_id, step_index=c.index, step_label=c.label, url=c.url,
+                           data={**c.data, "journey": c.journey, "action": c.action},
+                           screenshot_evidence_id=shot.id, dom_evidence_id=dom.id))
+        caps.append(Capture(c.index, c.label, c.journey, c.url, c.data, [str(shot.id), str(dom.id), str(extracted.id)],
+                            c.action))
+    return caps
+
+
 def build_journeys(scan: ScanJob, asset: DigitalAsset) -> tuple[list[dict], str | None, int]:
     cfg = scan.config
     if cfg.get("journeys"):
@@ -94,21 +114,7 @@ def execute_scan(org_id, scan_id) -> str:
         scan = db.get(ScanJob, scan_id)
         if scan.state == "cancelled":
             return "cancelled"
-        caps: list[Capture] = []
-        for c in result.captures:
-            shot = storage.store(db, org_id=org_id, scan_id=scan_id, evidence_type="screenshot_full", data=c.screenshot,
-                                 content_type="image/png", url=c.url, meta={"step": c.label, "journey": c.journey,
-                                                                            "device": device, "locale": locale})
-            dom = storage.store(db, org_id=org_id, scan_id=scan_id, evidence_type="dom_snapshot", data=c.dom,
-                                content_type="text/html", url=c.url, meta={"step": c.label, "journey": c.journey})
-            extracted = storage.store(db, org_id=org_id, scan_id=scan_id, evidence_type="extracted_text",
-                                      data=json.dumps(c.data, ensure_ascii=False).encode(), content_type="application/json",
-                                      url=c.url, meta={"step": c.label, "journey": c.journey})
-            db.add(PageCapture(org_id=org_id, scan_id=scan_id, step_index=c.index, step_label=c.label, url=c.url,
-                               data={**c.data, "journey": c.journey, "action": c.action},
-                               screenshot_evidence_id=shot.id, dom_evidence_id=dom.id))
-            caps.append(Capture(c.index, c.label, c.journey, c.url, c.data,
-                                [str(shot.id), str(dom.id), str(extracted.id)], c.action))
+        caps = store_captures(db, org_id, scan_id, result.captures, device, locale)
         if result.downloads:
             storage.store(db, org_id=org_id, scan_id=scan_id, evidence_type="network_meta",
                           data=json.dumps({"refused_downloads": result.downloads}).encode(),

@@ -15,6 +15,7 @@ import { CreateOrg, Forgot, Login, Register } from "./pages/AuthPages";
 import { ChecklistDetail, Checklists } from "./pages/Checklists";
 import { FindingDetail, Findings } from "./pages/Findings";
 import Overview from "./pages/Overview";
+import { QuickCheckDetail, QuickChecks } from "./pages/QuickCheck";
 import { NewScan, ScanDetail, Scans } from "./pages/Scans";
 import { Evidence, Remediation, Reports } from "./pages/Workflow";
 
@@ -63,6 +64,8 @@ function App() {
         <Route path="/assets" element={<Assets />} />
         <Route path="/assets/:id" element={<AssetDetail />} />
         <Route path="/marketplaces" element={<Marketplaces />} />
+        <Route path="/quick-check" element={<QuickChecks />} />
+        <Route path="/quick-check/:id" element={<QuickCheckDetail />} />
         <Route path="/scans" element={<Scans />} />
         <Route path="/scans/new" element={<NewScan />} />
         <Route path="/scans/:id" element={<ScanDetail />} />

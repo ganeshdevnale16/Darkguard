@@ -21,6 +21,7 @@ from app.api import (
     marketplaces,
     misc,
     orgs,
+    quickcheck,
     remediation,
     reports,
     scans,
@@ -91,7 +92,7 @@ async def unhandled(request: Request, exc: Exception):
 
 for r in (auth.router, auth.me_router, orgs.router, assets.router, scans.router, findings.router, evidence.router,
           remediation.router, reports.router, ai_providers.router, marketplaces.router, checklists.router, misc.router,
-          misc.admin, demo.router):
+          misc.admin, demo.router, quickcheck.router):
     app.include_router(r, prefix="/api/v1")
 
 

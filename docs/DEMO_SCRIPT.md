@@ -32,6 +32,19 @@ organization that shows the whole workflow. If anything live misbehaves, B works
 4. Compliance Checklists → New review → product URL `<vercel URL>/product`, linked to the asset → **Auto-check**.
    It reads MRP, net quantity, manufacturer, origin and flags "Doctor recommended".
 
+## A2. Quick Check: any store link + product details (about 3 minutes)
+
+Quick Check (left menu) → paste a product page link (your DeskNest `/product`, or another store you may check) → enter
+what the product should show (name, MRP, price, net quantity, manufacturer, country of origin…) → tick the
+confirmation → **Run check**. In under a minute you get, for each detail, *matches / different on page / not on page*
+with the exact page text as proof, the label checks, any dark patterns, and the hashed screenshot. Tip: enter a
+wrong MRP (e.g. 3499) on purpose to show a mismatch. With an AI provider set up, the AI gives a second opinion and its
+quotes are accepted only if they really appear on the page.
+
+For stores you don't own, only that one public page is opened (no clicks or logins), robots.txt is respected and
+CAPTCHAs stop the check. Amazon and Flipkart pages usually block automated visits; use the seller API connections
+or upload screenshots there.
+
 ## B. The demo workspace (about 10 minutes)
 
 Switch the organization picker to **★ DeskNest Retail (Demo)**. A gold banner marks it as sample data.

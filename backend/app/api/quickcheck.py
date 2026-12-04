@@ -1,0 +1,85 @@
+"""Quick Check API: check one public product page against entered product details, with proof."""
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import OrgContext, get_db, require
+from app.api.findings import finding_out
+from app.core import audit
+from app.models import Finding, ScanJob
+from app.quickcheck import FIELDS, QuickCheckRefused, run_quick_check
+from app.scanner.ssrf import BlockedTarget
+
+router = APIRouter(tags=["quick-check"])
+
+
+class ProductIn(BaseModel):
+    name: str | None = Field(default=None, max_length=300)
+    brand: str | None = Field(default=None, max_length=200)
+    mrp: str | None = Field(default=None, max_length=30)
+    selling_price: str | None = Field(default=None, max_length=30)
+    net_quantity: str | None = Field(default=None, max_length=60)
+    manufacturer: str | None = Field(default=None, max_length=300)
+    country_of_origin: str | None = Field(default=None, max_length=60)
+    fssai_licence: str | None = Field(default=None, max_length=30)
+    seller: str | None = Field(default=None, max_length=200)
+
+
+class QuickCheckIn(BaseModel):
+    url: str = Field(min_length=8, max_length=2000)
+    product: ProductIn = ProductIn()
+    attest: bool = False
+    use_ai: bool = True
+
+
+def _out(db: Session, s: ScanJob, full: bool = False) -> dict:
+    cfg = s.config or {}
+    report = cfg.get("report") or {}
+    out = {"id": str(s.id), "url": cfg.get("url"), "state": s.state, "created_at": s.created_at,
+           "finished_at": s.finished_at, "findings_count": s.findings_count, "failure_reason": s.failure_reason,
+           "product_name": (cfg.get("product") or {}).get("name"),
+           "summary": {r: sum(1 for f in report.get("fields", []) if f["result"] == r)
+                       for r in ("match", "partial", "mismatch", "not_found")}}
+    if full:
+        findings = db.scalars(select(Finding).where(Finding.org_id == s.org_id, Finding.last_seen_scan_id == s.id)).all()
+        out.update(product=cfg.get("product"), report=report, notes=s.notes,
+                   findings=[finding_out(f, brief=True) for f in findings])
+    return out
+
+
+@router.get("/orgs/{org_id}/quick-checks/fields")
+def fields(ctx: OrgContext = Depends(require("finding.view"))):
+    return FIELDS
+
+
+@router.post("/orgs/{org_id}/quick-checks", status_code=201)
+def create(body: QuickCheckIn, ctx: OrgContext = Depends(require("scan.start")), db: Session = Depends(get_db)):
+    if not body.attest:
+        raise HTTPException(422, "confirm that you may inspect this public page")
+    try:
+        scan = run_quick_check(db, ctx.org_id, ctx.user_id, body.url, body.product.model_dump(), body.use_ai)
+    except QuickCheckRefused as e:
+        raise HTTPException(409, str(e))
+    except BlockedTarget as e:
+        raise HTTPException(422, f"this address cannot be checked: {e}")
+    audit.record(db, ctx.audit, "quick_check.run", org_id=ctx.org_id, resource_type="scan", resource_id=scan.id,
+                 after={"url": body.url, "state": scan.state, "attested": True})
+    return _out(db, scan, full=True)
+
+
+@router.get("/orgs/{org_id}/quick-checks")
+def list_checks(ctx: OrgContext = Depends(require("finding.view")), db: Session = Depends(get_db)):
+    rows = db.scalars(select(ScanJob).where(ScanJob.org_id == ctx.org_id, ScanJob.scan_type == "public_page")
+                      .order_by(ScanJob.created_at.desc()).limit(50)).all()
+    return [_out(db, s) for s in rows if (s.config or {}).get("source") == "quick_check"]
+
+
+@router.get("/orgs/{org_id}/quick-checks/{sid}")
+def get_check(sid: uuid.UUID, ctx: OrgContext = Depends(require("finding.view")), db: Session = Depends(get_db)):
+    s = db.get(ScanJob, sid)
+    if not s or s.org_id != ctx.org_id or (s.config or {}).get("source") != "quick_check":
+        raise HTTPException(404, "quick check not found")
+    return _out(db, s, full=True)
