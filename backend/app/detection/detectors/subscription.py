@@ -4,12 +4,12 @@ import re
 from app.detection.base import Detection, DetectorContext, norm
 
 AUTO_RENEW_RE = re.compile(r"auto[- ]?renew|automatically renew|renews automatically|recurring|auto[- ]?debit|autopay|"
-                           r"auto[- ]?pay", re.I)
-TRIAL_RE = re.compile(r"free trial|try (it )?free|\d+[- ]day trial", re.I)
-CARD_RE = re.compile(r"card number|credit card|debit card|upi id|enter (your )?card|payment method", re.I)
+                           r"auto[- ]?pay", re.IGNORECASE)
+TRIAL_RE = re.compile(r"free trial|try (it )?free|\d+[- ]day trial", re.IGNORECASE)
+CARD_RE = re.compile(r"card number|credit card|debit card|upi id|enter (your )?card|payment method", re.IGNORECASE)
 RENEWAL_DISCLOSURE_RE = re.compile(r"(₹|rs\.?|inr)\s*[0-9][0-9,]*(\.\d+)?\s*(/|per|a|every)\s*(month|mo|year|yr|week)|"
-                                   r"(month|year|annual)ly? (fee|charge|price)\s*(of)?\s*(₹|rs|inr)", re.I)
-CANCEL_DONE_RE = re.compile(r"(subscription|membership|plan)? ?(has been |is )?(cancel+ed|cancellation (is )?confirmed)", re.I)
+                                   r"(month|year|annual)ly? (fee|charge|price)\s*(of)?\s*(₹|rs|inr)", re.IGNORECASE)
+CANCEL_DONE_RE = re.compile(r"(subscription|membership|plan)? ?(has been |is )?(cancel+ed|cancellation (is )?confirmed)", re.IGNORECASE)
 
 
 def _clicks(caps):

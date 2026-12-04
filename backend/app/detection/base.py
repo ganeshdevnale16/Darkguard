@@ -51,7 +51,7 @@ class DetectorContext:
         return out
 
 
-CRITICAL_URL_RE = re.compile(r"cart|basket|bag|checkout|payment|pay|subscribe|subscription|cancel|billing|plan", re.I)
+CRITICAL_URL_RE = re.compile(r"cart|basket|bag|checkout|payment|pay|subscribe|subscription|cancel|billing|plan", re.IGNORECASE)
 
 
 def is_critical(url: str, journey: str) -> bool:

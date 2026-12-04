@@ -14,7 +14,9 @@ def test_pack_has_every_submitted_row_with_references_kept():
 
 
 def test_applicability_by_product_type():
-    ids = lambda types: {c["id"] for c in applicable("IN-PRODUCT-COMPLIANCE", types)}  # noqa: E731
+    def ids(types):
+        return {c["id"] for c in applicable("IN-PRODUCT-COMPLIANCE", types)}
+
     food = ids(["food", "packaged"])
     assert {"FS-01", "LM-01", "CP-01"} <= food and not any(i.startswith("COS") for i in food)
     cos = ids(["cosmetic"])

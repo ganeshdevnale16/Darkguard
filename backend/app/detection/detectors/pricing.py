@@ -4,12 +4,12 @@ import re
 from app.detection.base import Detection, DetectorContext, is_critical, money, norm
 
 FEE_RE = re.compile(r"\b(fee|fees|charge|charges|convenience|platform|handling|service|surcharge|packaging|processing|"
-                    r"delivery|shipping|cod)\b", re.I)
-OPTIONAL_RE = re.compile(r"\b(optional|tip|donat\w*|gift wrap)\b", re.I)
-TOTAL_RE = re.compile(r"\b(grand total|order total|total amount|amount payable|to pay|total)\b", re.I)
+                    r"delivery|shipping|cod)\b", re.IGNORECASE)
+OPTIONAL_RE = re.compile(r"\b(optional|tip|donat\w*|gift wrap)\b", re.IGNORECASE)
+TOTAL_RE = re.compile(r"\b(grand total|order total|total amount|amount payable|to pay|total)\b", re.IGNORECASE)
 ADDON_RE = re.compile(r"\b(protect\w*|insurance|warranty|donat\w*|gift wrap\w*|priority|express|membership|"
-                      r"subscription|plan|cover|care|extended|assurance|add[- ]on)\b", re.I)
-ADD_ACTION_RE = re.compile(r"\b(add|buy|select|choose|upgrade)\b", re.I)
+                      r"subscription|plan|cover|care|extended|assurance|add[- ]on)\b", re.IGNORECASE)
+ADD_ACTION_RE = re.compile(r"\b(add|buy|select|choose|upgrade)\b", re.IGNORECASE)
 
 
 def _fee_rows(cap):

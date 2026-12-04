@@ -183,7 +183,7 @@ def update_item(rid: uuid.UUID, iid: uuid.UUID, body: ItemPatch, ctx: OrgContext
     changes = body.model_dump(exclude_unset=True)
     if ("owner_id" in changes or "due_date" in changes) and not ctx.can("checklist.manage"):
         raise HTTPException(403, "missing permission: checklist.manage")
-    if "owner_id" in changes and changes["owner_id"]:
+    if changes.get("owner_id"):
         if not db.scalar(select(Membership).where(Membership.org_id == ctx.org_id, Membership.user_id == changes["owner_id"],
                                                   Membership.status == "active")):
             raise HTTPException(422, "owner must be an active member of this organization")

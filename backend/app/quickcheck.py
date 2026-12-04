@@ -34,11 +34,11 @@ FIELDS = {
 }
 LABEL_CHECKS = ["mrp_shown", "incl_taxes", "net_quantity_shown", "manufacturer_details", "country_of_origin",
                 "return_policy", "claim_language"]
-AMOUNT_RE = re.compile(r"(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d{1,2})?)", re.I)
+AMOUNT_RE = re.compile(r"(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d{1,2})?)", re.IGNORECASE)
 MRP_RE = re.compile(r"\bm\.?r\.?p\.?\b(?:[^₹\d\n]{0,25}(?:₹|rs\.?|inr)\s*|[ \t]*[:\-][ \t]*)([\d,]*\d(?:\.\d{1,2})?)",
-                    re.I)
+                    re.IGNORECASE)
 # "₹2999 MRP" (amount first, same line), used only when no "MRP ₹2999" is on the page.
-MRP_AFTER_RE = re.compile(r"(?:₹|rs\.?|inr)[ \t]*([\d,]*\d(?:\.\d{1,2})?)[ \t]*\(?[ \t]*m\.?r\.?p\b", re.I)
+MRP_AFTER_RE = re.compile(r"(?:₹|rs\.?|inr)[ \t]*([\d,]*\d(?:\.\d{1,2})?)[ \t]*\(?[ \t]*m\.?r\.?p\b", re.IGNORECASE)
 
 
 def _mrp_matches(text: str) -> list:
@@ -47,19 +47,19 @@ def _mrp_matches(text: str) -> list:
 
 def _mrp_val(m) -> str:
     return m.group(1)
-ORIGIN_RE = re.compile(r"country of origin\s*[:\-]?\s*([a-z]+(?:\s+[a-z]+)?)", re.I)
+ORIGIN_RE = re.compile(r"country of origin\s*[:\-]?\s*([a-z]+(?:\s+[a-z]+)?)", re.IGNORECASE)
 TWO_WORD_PREFIX = {"united", "south", "north", "sri", "hong", "new", "saudi", "czech", "costa", "el", "puerto"}
-NETQ_RE = re.compile(r"net\s*(?:qty|quantity|wt|weight|content)\.?\s*[:\-]?\s*([^\n|;]{1,30})", re.I)
-UNIT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*([a-z]+)", re.I)
+NETQ_RE = re.compile(r"net\s*(?:qty|quantity|wt|weight|content)\.?\s*[:\-]?\s*([^\n|;]{1,30})", re.IGNORECASE)
+UNIT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*([a-z]+)", re.IGNORECASE)
 
 
 FEE_RE = re.compile(r"\+\s*(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d+)?\s*[^.\n₹]{0,40}?\bfees?\b|"
                     r"\b(?:platform|convenience|handling|packaging|protect\w*|promise|service|small cart)\s+fees?\b|"
                     r"(?:₹|rs\.?|inr)\s*[\d,]+\s+(?:extra|additional)\s+charges?\b|"
-                    r"\b(?:a|extra|additional|delivery|shipping|cod|handling)\s+charges?\s+of\s+(?:₹|rs\.?|inr)\s*[\d,]+", re.I)
+                    r"\b(?:a|extra|additional|delivery|shipping|cod|handling)\s+charges?\s+of\s+(?:₹|rs\.?|inr)\s*[\d,]+", re.IGNORECASE)
 COUNTDOWN_RE = re.compile(r"\b(?:ends?|starts?|expires?|left|closes?)\s+in\s*:?\s*\d{1,3}\s*(?:h|hrs?|hours?|m|mins?|minutes?|d|days?)\b"
                           r"|\b(?:ends?|starts?|expires?|closes?)\s+in\s*:?\s*\d{1,2}:\d{2}(?::\d{2})?"
-                          r"|\b\d{1,2}\s*(?:hrs?|h)\s*[:\s]\s*\d{1,2}\s*(?:mins?|m)\s*[:\s]\s*\d{1,2}\s*(?:secs?|s)\b", re.I)
+                          r"|\b\d{1,2}\s*(?:hrs?|h)\s*[:\s]\s*\d{1,2}\s*(?:mins?|m)\s*[:\s]\s*\d{1,2}\s*(?:secs?|s)\b", re.IGNORECASE)
 
 
 def review_signals(text: str) -> dict:
@@ -101,7 +101,7 @@ def _quote(text: str, start: int, end: int, pad: int = 70) -> str:
 
 
 def _find(text: str, needle: str) -> tuple[int, int] | None:
-    m = re.search(re.escape(needle), text, re.I)
+    m = re.search(re.escape(needle), text, re.IGNORECASE)
     return (m.start(), m.end()) if m else None
 
 
@@ -129,7 +129,7 @@ def _quantity(expected: str, text: str) -> dict:
     m = UNIT_RE.search(expected)
     if m:
         num, unit = m.group(1), m.group(2).lower()
-        pat = re.compile(rf"\b{re.escape(num)}\s*{re.escape(unit)}\b", re.I)
+        pat = re.compile(rf"\b{re.escape(num)}\s*{re.escape(unit)}\b", re.IGNORECASE)
         if hit := pat.search(text):
             return {"result": "match", "found": hit.group(0), "quote": _quote(text, hit.start(), hit.end())}
     if hit := NETQ_RE.search(text):
@@ -148,9 +148,9 @@ def _text(expected: str, text: str, field: str = "") -> dict:
         return {"result": "mismatch", "found": country, "quote": _quote(text, m.start(), m.end()),
                 "note": "the page names a different country of origin"}
     words = [w for w in re.findall(r"[a-z0-9]+", exp.lower()) if len(w) >= 3]
-    hits = [w for w in words if re.search(rf"\b{re.escape(w)}\b", text, re.I)]
+    hits = [w for w in words if re.search(rf"\b{re.escape(w)}\b", text, re.IGNORECASE)]
     if words and len(hits) / len(words) >= 0.6:
-        m = re.search(rf"\b{re.escape(hits[0])}\b", text, re.I)
+        m = re.search(rf"\b{re.escape(hits[0])}\b", text, re.IGNORECASE)
         return {"result": "partial", "found": f"{len(hits)} of {len(words)} words", "quote": _quote(text, m.start(), m.end()),
                 "note": "wording differs from what you entered"}
     return {"result": "not_found", "note": "not shown on the page"}
@@ -235,11 +235,11 @@ STOP = (r"(?=\s+(?:and\s+|&\s+)?(?:country of origin|manufacturer|packer|importe
         r"sold by|ships from|fulfilled by|mrp|m\.r\.p|price|colour|color|material|special feature|"
         r"\d+ days|returns?|visit the)\b|[|;\n]|$)")
 RULES = {
-    "manufacturer": re.compile(r"\b(?:manufacturer|manufactured by|marketed by|packer|importer)\s*[:\-]?\s*:?\s*(.{3,140}?)" + STOP, re.I),
-    "brand": re.compile(r"\bbrand\s*[:\-]?\s*:?\s*([A-Za-z0-9&'.\- ]{2,40}?)" + STOP, re.I),
-    "seller": re.compile(r"\bsold by\s*[:\-]?\s*([A-Za-z0-9&'.,\- ]{2,60}?)" + STOP, re.I),
-    "net_quantity": re.compile(r"\bnet\s*(?:qty|quantity|wt|weight|content)\.?\s*[:\-]?\s*:?\s*(.{1,30}?)" + STOP, re.I),
-    "fssai_licence": re.compile(r"fssai[^0-9]{0,40}(\d{14})", re.I),
+    "manufacturer": re.compile(r"\b(?:manufacturer|manufactured by|marketed by|packer|importer)\s*[:\-]?\s*:?\s*(.{3,140}?)" + STOP, re.IGNORECASE),
+    "brand": re.compile(r"\bbrand\s*[:\-]?\s*:?\s*([A-Za-z0-9&'.\- ]{2,40}?)" + STOP, re.IGNORECASE),
+    "seller": re.compile(r"\bsold by\s*[:\-]?\s*([A-Za-z0-9&'.,\- ]{2,60}?)" + STOP, re.IGNORECASE),
+    "net_quantity": re.compile(r"\bnet\s*(?:qty|quantity|wt|weight|content)\.?\s*[:\-]?\s*:?\s*(.{1,30}?)" + STOP, re.IGNORECASE),
+    "fssai_licence": re.compile(r"fssai[^0-9]{0,40}(\d{14})", re.IGNORECASE),
 }
 MANDATORY = {"mrp", "net_quantity", "manufacturer", "country_of_origin"}
 
@@ -247,8 +247,8 @@ MANDATORY = {"mrp", "net_quantity", "manufacturer", "country_of_origin"}
 def _clean_title(title: str | None) -> str | None:
     if not title:
         return None
-    t = re.sub(r"^(amazon\.[a-z.]+|flipkart\.com|buy)\s*[:|\-]\s*", "", title.strip(), flags=re.I)
-    t = re.split(r"\s+[:|]\s+|\s+-\s+(?:buy|shop|online)", t, flags=re.I)[0]
+    t = re.sub(r"^(amazon\.[a-z.]+|flipkart\.com|buy)\s*[:|\-]\s*", "", title.strip(), flags=re.IGNORECASE)
+    t = re.split(r"\s+[:|]\s+|\s+-\s+(?:buy|shop|online)", t, flags=re.IGNORECASE)[0]
     return t.strip()[:200] or None
 
 
@@ -276,7 +276,7 @@ def extract_rules(text: str, title: str | None = None) -> dict:
     if m := ORIGIN_RE.search(text):
         words = m.group(1).split()
         put("country_of_origin", " ".join(words if words[0].lower() in TWO_WORD_PREFIX else words[:1]), m.start(), m.end())
-    if "brand" not in out and (m := re.search(r"visit the ([A-Za-z0-9&' .-]{2,40}?) store", text, re.I)):
+    if "brand" not in out and (m := re.search(r"visit the ([A-Za-z0-9&' .-]{2,40}?) store", text, re.IGNORECASE)):
         put("brand", m.group(1), m.start(), m.end())
     for field, rx in RULES.items():
         if field not in out and (m := rx.search(text)):
@@ -345,7 +345,7 @@ def _asset_for(db: Session, org_id, url: str, user_id) -> DigitalAsset:
 
 
 MARKETPLACE_HOSTS = ("amazon.", "flipkart.com", "meesho.com", "myntra.com", "nykaa.com", "ajio.com", "jiomart.com")
-TRACKING = re.compile(r"^(utm_|gclid|gad_|gbraid|wbraid|fbclid|hv|mcid|tag$|linkcode|ref_?$|psc$|th$|smid$|pd_rd)", re.I)
+TRACKING = re.compile(r"^(utm_|gclid|gad_|gbraid|wbraid|fbclid|hv|mcid|tag$|linkcode|ref_?$|psc$|th$|smid$|pd_rd)", re.IGNORECASE)
 PASTE_HINT = ("Use the DarkGuard browser extension on that page, or 'I'll paste the page' in Quick Check: open the "
               "page in your own browser, copy its text and add a screenshot.")
 
@@ -404,7 +404,7 @@ def _finish(db, scan: ScanJob, asset, caps, *, text: str, links: list[str], titl
 
 def run_quick_check(db: Session, org_id, user_id, url: str, product: dict, use_ai: bool = True) -> ScanJob:
     url = url.strip()
-    if not re.match(r"^https?://", url, re.I):
+    if not re.match(r"^https?://", url, re.IGNORECASE):
         raise QuickCheckRefused("enter a full link starting with https://")
     url = clean_url(url)
     if (org := db.get(Organization, org_id)) is not None and org.is_demo:
@@ -516,7 +516,7 @@ def run_pasted_check(db: Session, org_id, user_id, url: str, product: dict, page
                      via: str = "pasted") -> ScanJob:
     """Same checks on page text the user copied from their own browser (for sites that block automated visits).
     The text and the user's screenshot are stored as hashed evidence marked as supplied by the user."""
-    url = clean_url(url) if re.match(r"^https?://", url.strip(), re.I) else ""
+    url = clean_url(url) if re.match(r"^https?://", url.strip(), re.IGNORECASE) else ""
     if not url:
         raise QuickCheckRefused("enter the product page link (starting with https://) the text was copied from")
     text = _norm(page_text)

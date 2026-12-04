@@ -14,7 +14,7 @@ SCARCITY_PATTERNS = [
 TIMER_RE = re.compile(r"(\d{1,2}):(\d{2})(?::(\d{2}))?")
 
 DECLINE_CUE = re.compile(r"^(no\b|no,|nah|not now|skip|maybe later|i don'?t|i do not|i'?d rather|i prefer|i'?ll pass|"
-                         r"cancel|decline|continue without|नहीं)", re.I)
+                         r"cancel|decline|continue without|नहीं)", re.IGNORECASE)
 SHAME_LEXICON = [
     r"don'?t (want|like|care) (to )?(sav|discount|deal|money|free|offer|protect)",
     r"(prefer|like|love|enjoy) (paying|to pay) (full|more)", r"full price", r"i hate (sav|deal|money)",
@@ -22,7 +22,7 @@ SHAME_LEXICON = [
     r"i'?m (fine|okay) (losing|wasting)", r"no,? i (don'?t|do not) (want|need) (to )?(be )?(smart|healthy|safe|protected)",
     r"(miss|missing) out", r"i like (wasting|losing)", r"बचत नहीं चाहिए", r"पूरी कीमत",
 ]
-SHAME_RE = re.compile("|".join(SHAME_LEXICON), re.I)
+SHAME_RE = re.compile("|".join(SHAME_LEXICON), re.IGNORECASE)
 
 
 def _secs(t: str) -> int | None:
@@ -50,7 +50,7 @@ def detect_false_urgency(ctx: DetectorContext) -> list[Detection]:
         text = norm(d.get("text", ""))
         claims = []
         for pat, kind in SCARCITY_PATTERNS:
-            for m in re.finditer(pat, text, re.I):
+            for m in re.finditer(pat, text, re.IGNORECASE):
                 claims.append({"text": m.group(0), "kind": kind})
         if rel and rel.get("text_after"):
             before_n = re.findall(r"only (\d+) (?:left|remaining|in stock)", text)

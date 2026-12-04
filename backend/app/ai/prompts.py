@@ -41,7 +41,7 @@ EXPLAIN_SCHEMA = {
     "additionalProperties": False,
 }
 
-LEGAL_CONCLUSION = re.compile(r"\b(violat\w*|illegal|unlawful|guilty|in breach|breaches|non-compliant)\b", re.I)
+LEGAL_CONCLUSION = re.compile(r"\b(violat\w*|illegal|unlawful|guilty|in breach|breaches|non-compliant)\b", re.IGNORECASE)
 
 
 def classify_snippets(db, org_id, category: str, snippets: dict[str, str], scan_id=None) -> dict[str, dict]:

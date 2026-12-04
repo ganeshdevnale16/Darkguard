@@ -17,7 +17,7 @@ def check(cid: str, label: str):
     return deco
 
 
-def _find(pattern: str, text: str, flags=re.I) -> list[str]:
+def _find(pattern: str, text: str, flags=re.IGNORECASE) -> list[str]:
     return sorted({m.group(0).strip()[:80] for m in re.finditer(pattern, text, flags)})[:5]
 
 
@@ -79,7 +79,7 @@ def ingredients_shown(text, links, ctx):
 
 @check("return_policy", "Return / refund policy available")
 def return_policy(text, links, ctx):
-    link = [u for u in links if re.search(r"return|refund|exchange|cancellation", u, re.I)][:3]
+    link = [u for u in links if re.search(r"return|refund|exchange|cancellation", u, re.IGNORECASE)][:3]
     words = _find(r"\b(return|refund|exchange)\s+(policy|window|within\s+\d+\s+days)[^\n]{0,40}", text)
     if link or words:
         return {"result": "found", "matches": words + link}

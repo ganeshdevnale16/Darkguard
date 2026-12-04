@@ -26,15 +26,15 @@ EXPAND_JS = (Path(__file__).with_name("expand.js")).read_text()
 _BROWSER_LOCK = threading.Lock()
 MAX_SHOT_HEIGHT = 9000  # px; very long pages are cut here so the screenshot stays small
 
-PAYMENT_CLICK_RE = re.compile(r"\b(pay( now)?|place (your )?order|confirm (and|&) pay|complete purchase|buy now and pay|make payment|submit payment)\b", re.I)
+PAYMENT_CLICK_RE = re.compile(r"\b(pay( now)?|place (your )?order|confirm (and|&) pay|complete purchase|buy now and pay|make payment|submit payment)\b", re.IGNORECASE)
 PAYMENT_HOSTS = ("razorpay.com", "paytm.in", "payu.in", "payumoney.com", "ccavenue.com", "cashfree.com", "stripe.com",
                  "paypal.com", "billdesk.com", "phonepe.com", "juspay.in")
 BOT_WALL_RE = re.compile(r"(captcha|verify (that )?you are (a )?human|are you a robot|unusual traffic|access denied|"
                          r"checking your browser|cf-challenge|bot detection|not a robot|automated access|"
                          r"request (was )?blocked|looks like all of india is here|retry in \d+\s*s|"
-                         r"too many requests|please (wait|try again) (a moment|later)|you have been blocked)", re.I)
+                         r"too many requests|please (wait|try again) (a moment|later)|you have been blocked)", re.IGNORECASE)
 BUSY_RE = re.compile(r"(looks like all of india is here|retry in \d+\s*s|too many requests|please (wait|try again) "
-                     r"(a moment|later))", re.I)
+                     r"(a moment|later))", re.IGNORECASE)
 SENSITIVE_SELECTORS = ("input[type=password]", "input[autocomplete^='cc-']", "input[name*=card i]", "input[name*=cvv i]",
                        "input[name*=otp i]", "input[type=email]", "input[type=tel]", "input[name*=aadhaar i]",
                        "input[name*=pan i]")
