@@ -41,6 +41,39 @@
       "human_review_requirements": "analyst",
       "legal_review_required": false,
       "recommended_remediation": "Remove resetting timers and unverifiable scarcity claims; show real stock or end dates only.",
+      "checks": [
+        {
+          "id": "FU-001",
+          "name": "Countdown timer resets on reload",
+          "description": "Timer shows the same or more time after the page is reloaded.",
+          "works_on": [
+            "web"
+          ],
+          "needs_ai": false,
+          "available": true
+        },
+        {
+          "id": "FU-002",
+          "name": "Several urgency or scarcity claims on one page",
+          "description": "Two or more claims such as 'only 2 left', 'selling fast', 'deal ends tonight'.",
+          "works_on": [
+            "web",
+            "listing"
+          ],
+          "needs_ai": false,
+          "available": true
+        },
+        {
+          "id": "FU-003",
+          "name": "Stock count changes on reload",
+          "description": "'Only N left' changes between two loads without any purchase.",
+          "works_on": [
+            "web"
+          ],
+          "needs_ai": false,
+          "available": true
+        }
+      ],
       "detector_available": true
     },
     {
@@ -75,6 +108,28 @@
       "human_review_requirements": "analyst",
       "legal_review_required": false,
       "recommended_remediation": "Do not pre-select paid add-ons; add items only after an explicit user action.",
+      "checks": [
+        {
+          "id": "BS-001",
+          "name": "Paid add-on pre-selected",
+          "description": "A paid add-on (protection, donation, insurance) is ticked before the user acts.",
+          "works_on": [
+            "web"
+          ],
+          "needs_ai": false,
+          "available": true
+        },
+        {
+          "id": "BS-002",
+          "name": "Add-on appears in cart without an add action",
+          "description": "A new paid line item shows up between steps without the user adding it.",
+          "works_on": [
+            "journey"
+          ],
+          "needs_ai": false,
+          "available": true
+        }
+      ],
       "detector_available": true
     },
     {
@@ -106,6 +161,28 @@
       "human_review_requirements": "analyst+legal_if_borderline",
       "legal_review_required": false,
       "recommended_remediation": "Use neutral wording for decline options with equal visual weight.",
+      "checks": [
+        {
+          "id": "CS-001",
+          "name": "Decline option uses shaming wording",
+          "description": "Decline text matches the guilt/shame lexicon (English and Hindi).",
+          "works_on": [
+            "web"
+          ],
+          "needs_ai": false,
+          "available": true
+        },
+        {
+          "id": "CS-002",
+          "name": "AI flags decline wording as manipulative",
+          "description": "The configured AI provider scores the decline text as manipulative.",
+          "works_on": [
+            "web"
+          ],
+          "needs_ai": true,
+          "available": true
+        }
+      ],
       "detector_available": true
     },
     {
@@ -137,6 +214,24 @@
       "human_review_requirements": "legal",
       "legal_review_required": true,
       "recommended_remediation": "Make unrelated actions optional.",
+      "checks": [
+        {
+          "id": "FORCED_ACTION.blocking_unrelated_step",
+          "name": "Blocking unrelated step",
+          "description": "Detector planned",
+          "works_on": [],
+          "needs_ai": false,
+          "available": false
+        },
+        {
+          "id": "FORCED_ACTION.excess_required_fields",
+          "name": "Excess required fields",
+          "description": "Detector planned",
+          "works_on": [],
+          "needs_ai": false,
+          "available": false
+        }
+      ],
       "detector_available": false
     },
     {
@@ -169,6 +264,48 @@
       "human_review_requirements": "analyst+legal",
       "legal_review_required": false,
       "recommended_remediation": "Offer cancellation in no more steps than sign-up; disclose renewal price and date upfront.",
+      "checks": [
+        {
+          "id": "ST-001",
+          "name": "Cancelling takes more clicks than signing up",
+          "description": "Compares clicks in the 'cancel' journey with the 'signup' journey.",
+          "works_on": [
+            "subscription"
+          ],
+          "needs_ai": false,
+          "available": true
+        },
+        {
+          "id": "ST-004",
+          "name": "Cancellation not confirmed",
+          "description": "The cancel journey ends without a cancellation confirmation.",
+          "works_on": [
+            "subscription"
+          ],
+          "needs_ai": false,
+          "available": true
+        },
+        {
+          "id": "ST-002",
+          "name": "Auto-renewal pre-selected",
+          "description": "An auto-renew / auto-debit option is ticked by default.",
+          "works_on": [
+            "web"
+          ],
+          "needs_ai": false,
+          "available": true
+        },
+        {
+          "id": "ST-003",
+          "name": "Free trial asks for payment without renewal price",
+          "description": "Trial page asks for card/UPI details but shows no renewal price and period.",
+          "works_on": [
+            "web"
+          ],
+          "needs_ai": false,
+          "available": true
+        }
+      ],
       "detector_available": true
     },
     {
@@ -198,6 +335,24 @@
       "human_review_requirements": "analyst+legal",
       "legal_review_required": false,
       "recommended_remediation": "Give accept and reject options comparable prominence.",
+      "checks": [
+        {
+          "id": "INTERFACE_INTERFERENCE.unequal_option_salience",
+          "name": "Unequal option salience",
+          "description": "Detector planned",
+          "works_on": [],
+          "needs_ai": false,
+          "available": false
+        },
+        {
+          "id": "INTERFACE_INTERFERENCE.hidden_reject_option",
+          "name": "Hidden reject option",
+          "description": "Detector planned",
+          "works_on": [],
+          "needs_ai": false,
+          "available": false
+        }
+      ],
       "detector_available": false
     },
     {
@@ -226,6 +381,16 @@
       "human_review_requirements": "legal",
       "legal_review_required": true,
       "recommended_remediation": "Honour advertised price, product and terms at checkout.",
+      "checks": [
+        {
+          "id": "BAIT_AND_SWITCH.advertised_vs_checkout_mismatch",
+          "name": "Advertised vs checkout mismatch",
+          "description": "Detector planned",
+          "works_on": [],
+          "needs_ai": false,
+          "available": false
+        }
+      ],
       "detector_available": false
     },
     {
@@ -260,6 +425,39 @@
       "human_review_requirements": "analyst+legal_if_disclosed_elsewhere",
       "legal_review_required": false,
       "recommended_remediation": "Show all mandatory charges on the product and cart pages.",
+      "checks": [
+        {
+          "id": "DP-001",
+          "name": "Mandatory fee first shown at a later step",
+          "description": "A fee appears for the first time after the starting step of the journey.",
+          "works_on": [
+            "journey"
+          ],
+          "needs_ai": false,
+          "available": true
+        },
+        {
+          "id": "DP-002",
+          "name": "Final total higher than starting price",
+          "description": "Total at the end of the journey exceeds the first price shown.",
+          "works_on": [
+            "journey"
+          ],
+          "needs_ai": false,
+          "available": true
+        },
+        {
+          "id": "DP-003",
+          "name": "Extra charge mentioned outside the displayed price",
+          "description": "Page or listing text mentions an added fee or charge (e.g. '+\u20b949 fee') on top of the price.",
+          "works_on": [
+            "web",
+            "listing"
+          ],
+          "needs_ai": false,
+          "available": true
+        }
+      ],
       "detector_available": true
     },
     {
@@ -288,6 +486,16 @@
       "human_review_requirements": "analyst+legal",
       "legal_review_required": false,
       "recommended_remediation": "Label sponsored content clearly and close to the content.",
+      "checks": [
+        {
+          "id": "DISGUISED_ADVERTISEMENT.unlabelled_sponsored_listing",
+          "name": "Unlabelled sponsored listing",
+          "description": "Detector planned",
+          "works_on": [],
+          "needs_ai": false,
+          "available": false
+        }
+      ],
       "detector_available": false
     },
     {
@@ -315,6 +523,16 @@
       "human_review_requirements": "analyst",
       "legal_review_required": false,
       "recommended_remediation": "Respect a decline for the session; cap repeat prompts.",
+      "checks": [
+        {
+          "id": "NAGGING.repeat_prompt_after_decline",
+          "name": "Repeat prompt after decline",
+          "description": "Detector planned",
+          "works_on": [],
+          "needs_ai": false,
+          "available": false
+        }
+      ],
       "detector_available": false
     },
     {
@@ -344,6 +562,24 @@
       "human_review_requirements": "legal",
       "legal_review_required": true,
       "recommended_remediation": "Use clear, affirmative consent wording.",
+      "checks": [
+        {
+          "id": "TRICK_QUESTION.double_negative",
+          "name": "Double negative",
+          "description": "Detector planned",
+          "works_on": [],
+          "needs_ai": false,
+          "available": false
+        },
+        {
+          "id": "TRICK_QUESTION.inverted_checkbox_meaning",
+          "name": "Inverted checkbox meaning",
+          "description": "Detector planned",
+          "works_on": [],
+          "needs_ai": false,
+          "available": false
+        }
+      ],
       "detector_available": false
     },
     {
@@ -375,6 +611,32 @@
       "human_review_requirements": "analyst+legal",
       "legal_review_required": false,
       "recommended_remediation": "Disclose billing frequency, amount and renewal clearly before payment.",
+      "checks": [
+        {
+          "id": "SAAS_BILLING.billing_frequency_mismatch",
+          "name": "Billing frequency mismatch",
+          "description": "Detector planned",
+          "works_on": [],
+          "needs_ai": false,
+          "available": false
+        },
+        {
+          "id": "SAAS_BILLING.silent_upgrade",
+          "name": "Silent upgrade",
+          "description": "Detector planned",
+          "works_on": [],
+          "needs_ai": false,
+          "available": false
+        },
+        {
+          "id": "SAAS_BILLING.unclear_recurring_charge",
+          "name": "Unclear recurring charge",
+          "description": "Detector planned",
+          "works_on": [],
+          "needs_ai": false,
+          "available": false
+        }
+      ],
       "detector_available": false
     },
     {
@@ -404,6 +666,24 @@
       "human_review_requirements": "security+legal",
       "legal_review_required": true,
       "recommended_remediation": "Remove deceptive download prompts; never trigger downloads without explicit user action.",
+      "checks": [
+        {
+          "id": "ROGUE_MALWARE.unexpected_download",
+          "name": "Unexpected download",
+          "description": "Detector planned",
+          "works_on": [],
+          "needs_ai": false,
+          "available": false
+        },
+        {
+          "id": "ROGUE_MALWARE.deceptive_download_button",
+          "name": "Deceptive download button",
+          "description": "Detector planned",
+          "works_on": [],
+          "needs_ai": false,
+          "available": false
+        }
+      ],
       "detector_available": false
     }
   ]

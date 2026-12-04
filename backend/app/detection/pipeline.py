@@ -11,7 +11,11 @@ from app.detection.detectors.persuasion import (
     detect_confirm_shaming,
     detect_false_urgency,
 )
-from app.detection.detectors.pricing import detect_basket_sneaking, detect_drip_pricing
+from app.detection.detectors.pricing import (
+    detect_basket_sneaking,
+    detect_drip_pricing,
+    detect_stated_charges,
+)
 from app.detection.detectors.subscription import detect_subscription_trap
 from app.models import (
     Finding,
@@ -33,19 +37,28 @@ OPEN_STATUSES = ("detected", "pending_review", "verified", "assigned", "remediat
                  "requires_legal_review", "reopened", "accepted_risk")
 
 
-def detect(captures: list[Capture], categories: list[str] | None = None, ai_classify=None) -> tuple[list[Detection], list[str]]:
-    ctx = DetectorContext(captures=captures, ai_classify=ai_classify)
+EXTRA_DETECTORS = {"DRIP_PRICING": [detect_stated_charges]}
+
+
+def detect(captures: list[Capture], categories: list[str] | None = None, ai_classify=None,
+           rules: list[str] | None = None) -> tuple[list[Detection], list[str]]:
+    """Runs the detectors of the chosen categories. `rules` limits them to individual checks (rule IDs)."""
+    ctx = DetectorContext(captures=captures, ai_classify=ai_classify,
+                          rules={r.split(":")[0] for r in rules} if rules is not None else None)
     out = []
     for code, fn in DETECTORS.items():
         if categories and code not in categories:
             continue
-        out.extend(fn(ctx))
+        for f in [fn, *EXTRA_DETECTORS.get(code, [])]:
+            out.extend(d for d in f(ctx) if d.rules)
     return out, ctx.notes
 
 
 def _template_text(det: Detection, cat: dict) -> dict:
     f = det.facts
-    if det.category == "DRIP_PRICING":
+    if det.category == "DRIP_PRICING" and "late_fees" not in f:
+        obs = f.get("observation", "")
+    elif det.category == "DRIP_PRICING":
         fees = "; ".join(f"{x['label']} {x['amount']} first shown at '{x['first_seen_step']}'" for x in f["late_fees"])
         obs = f"Price started at {f['starting_price']} and the final total was {f['final_total']}. Charges that appeared late: {fees}."
     elif det.category == "BASKET_SNEAKING":
@@ -150,6 +163,9 @@ def persist(db: Session, scan: ScanJob, detections: list[Detection], use_ai: boo
         prev_open = db.scalars(select(Finding).where(Finding.org_id == scan.org_id, Finding.asset_id == scan.asset_id,
                                                      Finding.status.in_(OPEN_STATUSES))).all()
         resolved = [f for f in prev_open if f.fingerprint not in seen_fps and f.last_seen_scan_id != scan.id]
+        scope = scan.config.get("scope_urls")
+        if scope:  # partial scans (selected SKUs) only speak for the pages they covered
+            resolved = [f for f in resolved if f.url in scope]
     return {"new": [str(f.id) for f in new], "recurring": [str(f.id) for f in recurring],
             "reappeared": [str(f.id) for f in reopened], "not_observed": [str(f.id) for f in resolved],
             "generated_at": datetime.now(UTC).isoformat()}

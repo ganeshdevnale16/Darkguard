@@ -68,6 +68,22 @@ def execute_scan(org_id, scan_id) -> str:
     write = _log(org_id, scan_id)
     with scoped_session(org_id) as db:
         scan = db.get(ScanJob, scan_id)
+        source = (scan.config or {}).get("source") if scan else None
+        skus = list((scan.config or {}).get("skus", [])) if scan else []
+    if source == "marketplace_listings":  # selected SKUs of a marketplace connection: no browser needed
+        from app.marketplaces.service import run_listing_scan
+
+        write("info", "listing scan started", {"skus": skus})
+        try:
+            state = run_listing_scan(org_id, scan_id)
+        except Exception as e:
+            log.exception("listing scan %s crashed", scan_id)
+            write("error", f"listing scan error: {type(e).__name__}: {e}")
+            return _finish_failed(org_id, scan_id, "failed", "scanner_error", f"{type(e).__name__}: {str(e)[:300]}")
+        write("info", f"listing scan {state}")
+        return state
+    with scoped_session(org_id) as db:
+        scan = db.get(ScanJob, scan_id)
         if not scan or scan.state in ("cancelled", "completed"):
             return scan.state if scan else "missing"
         asset = db.get(DigitalAsset, scan.asset_id)
@@ -120,7 +136,8 @@ def execute_scan(org_id, scan_id) -> str:
                           data=json.dumps({"refused_downloads": result.downloads}).encode(),
                           content_type="application/json", meta={"kind": "downloads"})
         use_ai = bool(scan.config.get("use_ai", True))
-        detections, notes = detect(caps, categories, ai_classifier(db, org_id, scan_id) if use_ai else None)
+        detections, notes = detect(caps, categories, ai_classifier(db, org_id, scan_id) if use_ai else None,
+                                   rules=scan.config.get("rules"))
         diff = persist(db, scan, detections, use_ai=use_ai)
         scan.state, scan.progress, scan.finished_at = "completed", 100, datetime.now(UTC)
         scan.notes = result.notes + notes + ([f"{result.blocked_requests} request(s) blocked by the network guard"]

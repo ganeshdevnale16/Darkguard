@@ -36,6 +36,8 @@ def detect_drip_pricing(ctx: DetectorContext) -> list[Detection]:
     for jname, caps in ctx.journeys().items():
         if jname in ("crawl", "listings"):
             continue
+        if not (ctx.on("DP-001") or ctx.on("DP-002")):
+            continue
         priced = [c for c in caps if c.data.get("prices")]
         if len(priced) < 2:
             ctx.notes.append(f"INSUFFICIENT_EVIDENCE: drip pricing check needs prices on 2+ steps of journey '{jname}'")
@@ -60,7 +62,7 @@ def detect_drip_pricing(ctx: DetectorContext) -> list[Detection]:
                 disclosed_earlier.append(fee["label"])
         fee_total = sum(f["value"] for _, _, f, _ in late)
         last = late[-1][1]
-        rules = ["DP-001:v1"]
+        rules = ["DP-001:v1"] if ctx.on("DP-001") else []
         facts = {
             "journey": jname,
             "starting_price": money(start_price),
@@ -70,8 +72,11 @@ def detect_drip_pricing(ctx: DetectorContext) -> list[Detection]:
             "steps_compared": [c.label for c in priced],
         }
         if start_price and end_total and end_total > start_price:
-            rules.append("DP-002:v1")
             facts["increase"] = money(end_total - start_price)
+            if ctx.on("DP-002"):
+                rules.append("DP-002:v1")
+        if not rules:
+            continue
         conf = 0.9 if not disclosed_earlier else 0.6
         ev = sorted({e for _, c, _, _ in late for e in c.evidence_ids} | set(priced[0].evidence_ids))
         out.append(Detection(
@@ -88,7 +93,7 @@ def detect_drip_pricing(ctx: DetectorContext) -> list[Detection]:
 def detect_basket_sneaking(ctx: DetectorContext) -> list[Detection]:
     out = []
     for jname, caps in ctx.journeys().items():
-        for cap in caps:
+        for cap in caps if ctx.on("BS-001") else []:
             acted = (cap.action or {}).get("selector")
             for cb in cap.data.get("checkboxes", []):
                 if cb.get("type") != "checkbox" or not cb.get("checked") or not cb.get("default_checked"):
@@ -108,7 +113,7 @@ def detect_basket_sneaking(ctx: DetectorContext) -> list[Detection]:
                     limitations="Whether the add-on is mandatory by law or was chosen in an earlier session is not visible."))
         # BS-002: an add-on line item appears in the cart between steps without an add action
         prev_lines: set[str] | None = None
-        for cap in caps:
+        for cap in caps if ctx.on("BS-002") else []:
             lines = {norm(p["label"])[:80]: p for p in cap.data.get("prices", []) if p.get("in_cart") and p.get("value")
                      and p.get("label") and not FEE_RE.search(p["label"]) and not TOTAL_RE.search(p["label"])}
             action_text = norm(str((cap.action or {}).get("text") or (cap.action or {}).get("selector") or ""))
@@ -124,4 +129,40 @@ def detect_basket_sneaking(ctx: DetectorContext) -> list[Detection]:
                             limitations="The line may come from a choice made outside the scripted journey."))
             if lines:
                 prev_lines = set(lines)
+    return out
+
+
+# DP-003: a charge stated in the page/listing text on top of the shown price ("+₹49 Protect Promise Fee",
+# "₹49 extra charges for Cash on Delivery"). Runs on listings and on single pages (journeys without clicks).
+STATED_CHARGE_RE = re.compile(r"(\+\s*)?(?:₹|rs\.?|inr)\s?([0-9][0-9,]*(?:\.\d+)?)\s+((?:[a-z]+\s+){0,4}?(?:fee|fees|charge|charges))"
+                              r"(?:\s+(?:for|on)\s+((?:[a-z]+\s*){1,4}))?", re.IGNORECASE)
+NOT_A_CHARGE_RE = re.compile(r"\b(no|free|zero|waived|off|discount|save|cashback)\b", re.IGNORECASE)
+
+
+def detect_stated_charges(ctx: DetectorContext) -> list[Detection]:
+    if not ctx.on("DP-003"):
+        return []
+    out = []
+    for jname, caps in ctx.journeys().items():
+        if jname != "listings" and any((c.action or {}).get("action") == "click" for c in caps):
+            continue  # multi-step journeys are covered by DP-001/DP-002
+        for cap in caps:
+            charges = []
+            for m in STATED_CHARGE_RE.finditer(cap.data.get("text", "")):
+                label = " ".join(x for x in (m.group(3), m.group(4)) if x).strip()
+                amount = float(m.group(2).replace(",", ""))
+                if amount <= 0 or NOT_A_CHARGE_RE.search(m.group(0)):
+                    continue
+                charges.append({"text": m.group(0).strip(), "label": label, "amount": money(amount)})
+            if not charges:
+                continue
+            listed = "; ".join(f"'{c['text']}'" for c in charges[:4])
+            out.append(Detection(
+                category="DRIP_PRICING", url=cap.url, key="stated|" + "|".join(sorted(norm(c["label"])[:40] for c in charges)),
+                facts={"step": cap.label, "charges": charges,
+                       "observation": f"The page states extra charge(s) on top of the displayed price: {listed}."},
+                rules=["DP-003:v1"], confidence=0.6, evidence_ids=cap.evidence_ids, journey=jname, legal_review=True,
+                critical_journey=is_critical(cap.url, jname),
+                limitations="Only the listing/page text was read; whether the charge is optional or shown in the "
+                            "headline price elsewhere was not checked."))
     return out

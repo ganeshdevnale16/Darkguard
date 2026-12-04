@@ -10,8 +10,15 @@ from sqlalchemy.orm import Session
 from app.api.assets import _get as get_asset
 from app.api.deps import OrgContext, get_db, require
 from app.core import audit
-from app.models import Finding, PageCapture, ScanJob, ScanLog
-from app.rulepacks import PACK_FILES
+from app.models import (
+    Finding,
+    MarketplaceConnection,
+    MarketplaceListing,
+    PageCapture,
+    ScanJob,
+    ScanLog,
+)
+from app.rulepacks import PACK_FILES, SCAN_CONTEXTS, checks, load_pack, resolve_rules
 from app.services.scans import create_scan_job, dispatch
 
 router = APIRouter(tags=["scans"])
@@ -48,6 +55,8 @@ class ScanIn(BaseModel):
     journeys: list[Journey] = []
     framework: str = "IN-CCPA-2023"
     categories: list[str] | None = None
+    rules: list[str] | None = None  # individual checks (rule IDs) within the categories; None = all
+    listing_ids: list[uuid.UUID] = Field(default=[], max_length=500)  # marketplace assets: SKUs to scan
     device: str = "desktop"
     locale: str = "en-IN"
     max_pages: int = Field(default=10, ge=1, le=100)
@@ -69,6 +78,14 @@ def start_scan(body: ScanIn, ctx: OrgContext = Depends(require("scan.start")), d
     if body.framework not in PACK_FILES:
         raise HTTPException(422, f"framework must be one of {sorted(PACK_FILES)}")
     asset = get_asset(db, ctx, body.asset_id)
+    try:
+        body.rules = resolve_rules(body.framework, body.categories, body.rules)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    if asset.marketplace_connection_id:
+        return _start_listing_scan(body, asset, ctx, db)
+    if body.listing_ids:
+        raise HTTPException(422, "listing_ids can only be used with a marketplace asset")
     for u in body.target_urls:
         from app.scanner.ssrf import host_allowed, normalise_host
 
@@ -81,6 +98,51 @@ def start_scan(body: ScanIn, ctx: OrgContext = Depends(require("scan.start")), d
     dispatch(ctx.org_id, scan.id)
     db.refresh(scan)
     return scan_out(scan)
+
+
+def _start_listing_scan(body: ScanIn, asset, ctx: OrgContext, db: Session) -> dict:
+    """A scan of selected SKUs of a marketplace connection. Reads the stored listing content; no browsing."""
+    conn = db.get(MarketplaceConnection, asset.marketplace_connection_id)
+    if not conn or conn.org_id != ctx.org_id:
+        raise HTTPException(404, "marketplace connection not found")
+    if not body.listing_ids:
+        raise HTTPException(422, "select at least one SKU (listing_ids) for a marketplace asset")
+    wanted = {str(x) for x in body.listing_ids}
+    rows = [r for r in db.scalars(select(MarketplaceListing).where(MarketplaceListing.connection_id == conn.id))
+            if str(r.id) in wanted]
+    if len(rows) != len(wanted):
+        raise HTTPException(422, "some selected SKUs do not belong to this marketplace account")
+    config = body.model_dump(mode="json", exclude={"asset_id", "scan_type", "framework", "target_urls", "journeys"})
+    config.update({"source": "marketplace_listings", "connection_id": str(conn.id), "marketplace": conn.marketplace,
+                   "controlled_by": "seller", "listing_ids": [str(r.id) for r in rows],
+                   "skus": [r.external_id for r in rows],
+                   "scope_urls": [r.url or f"{conn.marketplace}://listing/{r.external_id}" for r in rows]})
+    scan = create_scan_job(db, ctx.org_id, asset, scan_type="marketplace_page", config=config, user_id=ctx.user_id,
+                           ctx=ctx.audit, framework=body.framework)
+    db.commit()
+    dispatch(ctx.org_id, scan.id)
+    db.refresh(scan)
+    return scan_out(scan)
+
+
+@router.get("/orgs/{org_id}/frameworks/{framework}/checks")
+def framework_checks(framework: str, scan_type: str = "single_url", ctx: OrgContext = Depends(require("scan.start"))):
+    """Category -> individual checks tree for the New scan form. `applicable` says whether the check can run in
+    the given scan type ('listings' for SKU scans of a marketplace asset)."""
+    if framework not in PACK_FILES:
+        raise HTTPException(404, "unknown framework")
+    contexts = SCAN_CONTEXTS.get(scan_type, {"web"})
+    out = []
+    for c in load_pack(framework)["categories"]:
+        items = []
+        for chk in checks(framework, c["code"]):
+            ok = chk["available"] and bool(contexts & set(chk["works_on"]))
+            reason = None if ok else ("detector not built yet" if not chk["available"]
+                                      else "needs a " + " or ".join(sorted(chk["works_on"])) + " scan")
+            items.append({**chk, "applicable": ok, "reason": reason})
+        out.append({"code": c["code"], "name": c["official_name"], "annexure_item": c["annexure_item"],
+                    "detector_available": c.get("detector_available", False), "checks": items})
+    return out
 
 
 @router.get("/orgs/{org_id}/scans")

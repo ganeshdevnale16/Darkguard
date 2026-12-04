@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { blobUrl, get, post, qs } from "../api";
 import { useAuth } from "../auth";
@@ -8,7 +8,6 @@ const SCAN_TYPES = [
   ["single_url", "Single URL(s)"], ["website", "Website crawl"], ["product", "Product pages"], ["checkout", "Checkout journey"],
   ["subscription", "Subscription + cancellation journeys"], ["marketplace_page", "Marketplace page"], ["journey", "Custom journey"],
 ];
-const CATEGORIES = ["DRIP_PRICING", "BASKET_SNEAKING", "FALSE_URGENCY", "CONFIRM_SHAMING", "SUBSCRIPTION_TRAP"];
 // Journeys for the DeskNest demonstration store (demo-store/). Adjust the button texts for other sites.
 const TEMPLATES: Record<string, (b: string) => object[]> = {
   checkout: (b) => [{ name: "checkout", steps: [
@@ -54,6 +53,12 @@ export function Scans() {
   );
 }
 
+type Check = { id: string; name: string; description: string; available: boolean; applicable: boolean; reason: string | null; needs_ai: boolean };
+type CheckCategory = { code: string; name: string; annexure_item: number; detector_available: boolean; checks: Check[] };
+type Listing = { id: string; external_id: string; title: string; price: number | null; mrp: number | null; demo: boolean };
+const FRAMEWORK = "IN-CCPA-2023";
+const inr = (v: number | null) => (v == null ? "—" : `₹${v.toLocaleString("en-IN")}`);
+
 export function NewScan() {
   const { org } = useAuth();
   const nav = useNavigate();
@@ -64,62 +69,205 @@ export function NewScan() {
   const [type, setType] = useState("single_url");
   const [urls, setUrls] = useState("");
   const [journeys, setJourneys] = useState("");
-  const [cats, setCats] = useState<string[]>(CATEGORIES);
+  const [rules, setRules] = useState<string[]>([]);
+  const [skus, setSkus] = useState<string[]>([]);
   const [device, setDevice] = useState("desktop");
   const [maxPages, setMaxPages] = useState(10);
   const [useAi, setUseAi] = useState(true);
   const a = useAction();
   const asset = verified.find((x: any) => x.id === assetId);
+  const connId: string | null = asset?.marketplace_connection_id ?? null;
   const base = asset?.base_url?.replace(/\/$/, "") ?? "https://example.com";
-  const needsJourney = ["checkout", "subscription", "journey"].includes(type);
+  const needsJourney = !connId && ["checkout", "subscription", "journey"].includes(type);
+  const context = connId ? "listings" : type;
+  const tree = useLoad<CheckCategory[]>(() => get(`/orgs/${org!.id}/frameworks/${FRAMEWORK}/checks${qs({ scan_type: context })}`), [org?.id, context]);
+  const applicable = (tree.data ?? []).flatMap((c) => c.checks.filter((k) => k.applicable).map((k) => k.id));
 
   useEffect(() => {
     if (!assetId && verified.length) setAssetId(verified[0].id);
   }, [verified, assetId]);
+  // New scan context: select every check that can run there.
+  useEffect(() => { setRules(applicable); }, [tree.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setSkus([]); }, [connId]);
+
+  const chosenCats = (tree.data ?? []).filter((c) => c.checks.some((k) => rules.includes(k.id))).map((c) => c.code);
+  const canStart = rules.length > 0 && (!connId || skus.length > 0);
 
   return (
     <Page title="New scan">
       {assets.loading ? <Loading /> : !verified.length ? <Empty title="No verified assets">Verify ownership of an asset first (Digital Assets).</Empty> : (
-        <form className="card max-w-3xl space-y-3" onSubmit={(e) => {
+        <form className="card max-w-4xl space-y-4" onSubmit={(e) => {
           e.preventDefault();
           a.run(async () => {
-            const body: any = { asset_id: assetId, scan_type: type, categories: cats, device, max_pages: maxPages, use_ai: useAi };
-            if (needsJourney) body.journeys = JSON.parse(journeys || "[]");
-            else body.target_urls = urls.split(/\s+/).filter(Boolean);
+            const body: any = { asset_id: assetId, framework: FRAMEWORK, categories: chosenCats, rules, use_ai: useAi };
+            if (connId) body.listing_ids = skus;
+            else {
+              Object.assign(body, { scan_type: type, device, max_pages: maxPages });
+              if (needsJourney) body.journeys = JSON.parse(journeys || "[]");
+              else body.target_urls = urls.split(/\s+/).filter(Boolean);
+            }
             const s = await post(`/orgs/${org!.id}/scans`, body);
             nav(`/scans/${s.id}`);
           });
         }}>
           <div className="grid gap-3 md:grid-cols-3">
             <Field label="Asset"><select className="input" value={assetId} onChange={(e) => setAssetId(e.target.value)}>{verified.map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
-            <Field label="Scan type"><select className="input" value={type} onChange={(e) => { setType(e.target.value); if (TEMPLATES[e.target.value]) setJourneys(JSON.stringify(TEMPLATES[e.target.value](base), null, 2)); }}>{SCAN_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-            <Field label="Device profile"><select className="input" value={device} onChange={(e) => setDevice(e.target.value)}><option value="desktop">Desktop</option><option value="mobile">Mobile browser</option></select></Field>
+            {connId ? (
+              <Field label="Scan type" hint="Reads the selected SKUs' listing content from the connected account. No browsing."><select className="input" disabled><option>Marketplace SKUs</option></select></Field>
+            ) : (<>
+              <Field label="Scan type"><select className="input" value={type} onChange={(e) => { setType(e.target.value); if (TEMPLATES[e.target.value]) setJourneys(JSON.stringify(TEMPLATES[e.target.value](base), null, 2)); }}>{SCAN_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+              <Field label="Device profile"><select className="input" value={device} onChange={(e) => setDevice(e.target.value)}><option value="desktop">Desktop</option><option value="mobile">Mobile browser</option></select></Field>
+            </>)}
           </div>
-          {needsJourney ? (
-            <Field label="Journeys (JSON)" hint="Each journey has a name and steps: goto, click (by text or selector), fill, check, select, wait, capture. Name journeys 'signup' and 'cancel' for subscription checks. Payment buttons are never clicked.">
-              <textarea className="input h-64 font-mono text-xs" value={journeys} onChange={(e) => setJourneys(e.target.value)} required />
-            </Field>
-          ) : (
-            <Field label={type === "website" ? "Start URL" : "Target URLs (one per line)"} hint={`Must be on ${asset?.identifier}`}>
-              <textarea className="input h-24 font-mono text-xs" value={urls} onChange={(e) => setUrls(e.target.value)} placeholder={`${base}/`} required />
-            </Field>
-          )}
+
+          {connId ? <SkuPicker orgId={org!.id} connId={connId} selected={skus} onChange={setSkus} />
+            : needsJourney ? (
+              <Field label="Journeys (JSON)" hint="Each journey has a name and steps: goto, click (by text or selector), fill, check, select, wait, capture. Name journeys 'signup' and 'cancel' for subscription checks. Payment buttons are never clicked.">
+                <textarea className="input h-64 font-mono text-xs" value={journeys} onChange={(e) => setJourneys(e.target.value)} required />
+              </Field>
+            ) : (
+              <Field label={type === "website" ? "Start URL" : "Target URLs (one per line)"} hint={`Must be on ${asset?.base_url ?? asset?.identifier}`}>
+                <textarea className="input h-24 font-mono text-xs" value={urls} onChange={(e) => setUrls(e.target.value)} placeholder={`${base}/`} required />
+              </Field>
+            )}
+
           <div className="grid gap-3 md:grid-cols-3">
-            {type === "website" && <Field label="Max pages"><input className="input" type="number" min={1} max={100} value={maxPages} onChange={(e) => setMaxPages(Number(e.target.value))} /></Field>}
+            {!connId && type === "website" && <Field label="Max pages"><input className="input" type="number" min={1} max={100} value={maxPages} onChange={(e) => setMaxPages(Number(e.target.value))} /></Field>}
             <Field label="Framework"><select className="input" disabled><option>India — CCPA Dark Patterns Guidelines 2023 (draft pack)</option></select></Field>
             <label className="flex items-center gap-2 pt-5 text-sm"><input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} /> Use configured AI provider for signals and explanations</label>
           </div>
-          <fieldset>
-            <legend className="label">Categories</legend>
-            <div className="flex flex-wrap gap-3 text-sm">{CATEGORIES.map((c) => (
-              <label key={c} className="flex items-center gap-1"><input type="checkbox" checked={cats.includes(c)} onChange={(e) => setCats(e.target.checked ? [...cats, c] : cats.filter((x) => x !== c))} />{c.replace(/_/g, " ").toLowerCase()}</label>
-            ))}</div>
-          </fieldset>
+
+          <ErrorBox error={tree.error} onRetry={tree.reload} />
+          {tree.loading ? <Loading label="Loading checks…" /> : tree.data && (
+            <CheckTree tree={tree.data} selected={rules} onChange={setRules} useAi={useAi} />
+          )}
+
           <ErrorBox error={a.error} />
-          <button className="btn" disabled={a.busy}>{a.busy ? "Starting…" : "Start scan"}</button>
+          <div className="flex items-center gap-3">
+            <button className="btn" disabled={a.busy || !canStart}>{a.busy ? "Starting…" : "Start scan"}</button>
+            <span className="text-xs text-slate-500">
+              {rules.length} check(s) in {chosenCats.length} categor{chosenCats.length === 1 ? "y" : "ies"}{connId ? ` · ${skus.length} SKU(s)` : ""}
+              {!rules.length && " · select at least one check"}{connId && !skus.length && " · select at least one SKU"}
+            </span>
+          </div>
         </form>
       )}
     </Page>
+  );
+}
+
+function TriCheckbox({ checked, indeterminate, disabled, onChange }: { checked: boolean; indeterminate: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (ref.current) ref.current.indeterminate = indeterminate; }, [indeterminate]);
+  return <input ref={ref} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />;
+}
+
+/** Framework → category → individual checks. Checks that cannot run in this scan type are shown greyed with the reason. */
+function CheckTree({ tree, selected, onChange, useAi }: { tree: CheckCategory[]; selected: string[]; onChange: (v: string[]) => void; useAi: boolean }) {
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [showPlanned, setShowPlanned] = useState(false);
+  const sel = new Set(selected);
+  const set = (ids: string[], on: boolean) => {
+    const next = new Set(sel);
+    ids.forEach((id) => (on ? next.add(id) : next.delete(id)));
+    onChange([...next]);
+  };
+  const allIds = tree.flatMap((c) => c.checks.filter((k) => k.applicable).map((k) => k.id));
+  const cats = tree.filter((c) => showPlanned || c.detector_available);
+  return (
+    <fieldset className="rounded-md border border-slate-200">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-mist px-3 py-2">
+        <legend className="text-xs font-semibold text-slate-600">Checks · India CCPA Dark Patterns Guidelines 2023</legend>
+        <div className="flex items-center gap-3 text-xs">
+          <button type="button" className="text-navy hover:underline" onClick={() => onChange(allIds)}>Select all</button>
+          <button type="button" className="text-navy hover:underline" onClick={() => onChange([])}>Clear</button>
+          <label className="flex items-center gap-1 text-slate-500"><input type="checkbox" checked={showPlanned} onChange={(e) => setShowPlanned(e.target.checked)} />Show planned categories</label>
+        </div>
+      </div>
+      <ul className="divide-y divide-slate-100">
+        {cats.map((c) => {
+          const ids = c.checks.filter((k) => k.applicable).map((k) => k.id);
+          const n = ids.filter((id) => sel.has(id)).length;
+          const expanded = open[c.code] ?? c.detector_available;
+          return (
+            <li key={c.code} className="px-3 py-2">
+              <div className="flex items-center gap-2 text-sm">
+                <TriCheckbox checked={ids.length > 0 && n === ids.length} indeterminate={n > 0 && n < ids.length} disabled={!ids.length} onChange={(v) => set(ids, v)} />
+                <button type="button" className="flex flex-1 items-center gap-2 text-left" onClick={() => setOpen({ ...open, [c.code]: !expanded })}>
+                  <span className={ids.length ? "font-medium text-charcoal" : "text-slate-400"}>{c.name}</span>
+                  <span className="text-xs text-slate-400">Annexure item {c.annexure_item}</span>
+                  <span className="ml-auto text-xs text-slate-500">{c.detector_available ? `${n} of ${ids.length} selected` : "detector planned"} {expanded ? "▾" : "▸"}</span>
+                </button>
+              </div>
+              {expanded && (
+                <ul className="ml-6 mt-1 space-y-1">
+                  {c.checks.map((k) => (
+                    <li key={k.id} className="flex items-start gap-2 text-sm">
+                      <input type="checkbox" className="mt-1" disabled={!k.applicable} checked={sel.has(k.id)} onChange={(e) => set([k.id], e.target.checked)} />
+                      <div className={k.applicable ? "" : "text-slate-400"}>
+                        <span>{k.name}</span> <span className="font-mono text-[11px] text-slate-400">{k.available ? k.id : ""}</span>
+                        {k.needs_ai && !useAi && k.applicable && <span className="ml-1 text-xs text-amber-700">(needs the AI provider option)</span>}
+                        <div className="text-xs text-slate-500">{k.applicable ? k.description : k.reason}</div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </fieldset>
+  );
+}
+
+/** SKUs of a connected marketplace account: search, tick individual SKUs or all matching ones. */
+function SkuPicker({ orgId, connId, selected, onChange }: { orgId: string; connId: string; selected: string[]; onChange: (v: string[]) => void }) {
+  const [q, setQ] = useState("");
+  const [term, setTerm] = useState("");
+  useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 250); return () => clearTimeout(t); }, [q]);
+  const list = useLoad<Listing[]>(() => get(`/orgs/${orgId}/marketplace-connections/${connId}/listings${qs({ q: term || undefined })}`), [orgId, connId, term]);
+  const rows = list.data ?? [];
+  const sel = new Set(selected);
+  const shown = rows.map((r) => r.id);
+  const nShown = shown.filter((id) => sel.has(id)).length;
+  const toggle = (ids: string[], on: boolean) => {
+    const next = new Set(sel);
+    ids.forEach((id) => (on ? next.add(id) : next.delete(id)));
+    onChange([...next]);
+  };
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="SKUs from the connected account"><input className="input w-72" placeholder="Search SKU or title" value={q} onChange={(e) => setQ(e.target.value)} /></Field>
+        <span className="pb-2 text-xs text-slate-500">{selected.length} selected{rows.some((r) => r.demo) && " · demo data"}</span>
+        <Link className="ml-auto pb-2 text-xs text-navy hover:underline" to="/marketplaces">Sync listings</Link>
+      </div>
+      <ErrorBox error={list.error} onRetry={list.reload} />
+      {list.loading ? <Loading label="Loading SKUs…" /> : !rows.length ? (
+        <Empty title={term ? "No SKUs match" : "No SKUs yet"}>{term ? "Try another search." : "Sync this marketplace account to pull its listings."}</Empty>
+      ) : (
+        <div className="max-h-72 overflow-auto rounded-md border border-slate-200">
+          <table className="w-full">
+            <thead className="sticky top-0 bg-mist"><tr>
+              <th className="th w-8"><TriCheckbox checked={nShown === shown.length} indeterminate={nShown > 0 && nShown < shown.length} onChange={(v) => toggle(shown, v)} /></th>
+              <th className="th">SKU</th><th className="th">Title</th><th className="th text-right">Price</th><th className="th text-right">MRP</th>
+            </tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className="cursor-pointer border-t border-slate-100 hover:bg-mist" onClick={() => toggle([r.id], !sel.has(r.id))}>
+                  <td className="td"><input type="checkbox" checked={sel.has(r.id)} onChange={(e) => toggle([r.id], e.target.checked)} onClick={(e) => e.stopPropagation()} /></td>
+                  <td className="td font-mono text-xs">{r.external_id}</td>
+                  <td className="td">{r.title}</td>
+                  <td className="td text-right">{inr(r.price)}</td>
+                  <td className="td text-right text-slate-500">{inr(r.mrp)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }
 

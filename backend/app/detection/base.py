@@ -43,6 +43,11 @@ class DetectorContext:
     captures: list[Capture]
     ai_classify: callable = None  # (category, {id: text}) -> {id: {"label","score","rationale"}}
     notes: list[str] = field(default_factory=list)
+    rules: set[str] | None = None  # selected check IDs ("DP-001"); None = all checks
+
+    def on(self, rule: str) -> bool:
+        """True when the check is selected for this scan (rule IDs may carry a ':vN' suffix)."""
+        return self.rules is None or rule.split(":")[0] in self.rules
 
     def journeys(self) -> dict[str, list[Capture]]:
         out: dict[str, list[Capture]] = {}

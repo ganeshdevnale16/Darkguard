@@ -147,10 +147,14 @@ def sync(cid: uuid.UUID, ctx: OrgContext = Depends(require("scan.start")), db: S
 
 
 @router.get("/orgs/{org_id}/marketplace-connections/{cid}/listings")
-def listings(cid: uuid.UUID, ctx: OrgContext = Depends(require("finding.view")), db: Session = Depends(get_db)):
+def listings(cid: uuid.UUID, ctx: OrgContext = Depends(require("finding.view")), db: Session = Depends(get_db),
+             q: str | None = None):
     _conn(db, ctx, cid)
-    rows = db.scalars(select(MarketplaceListing).where(MarketplaceListing.connection_id == cid)
-                      .order_by(MarketplaceListing.updated_at.desc()).limit(500))
+    query = select(MarketplaceListing).where(MarketplaceListing.connection_id == cid)
+    if q:
+        like = f"%{q.strip()[:100]}%"
+        query = query.where(MarketplaceListing.title.ilike(like) | MarketplaceListing.external_id.ilike(like))
+    rows = db.scalars(query.order_by(MarketplaceListing.external_id).limit(500))
     return [{"id": str(r.id), "external_id": r.external_id, "title": r.title, "price": r.price, "mrp": r.mrp,
              "url": r.url, "controlled_by": r.controlled_by, "updated_at": r.updated_at, "description": r.description,
              "image_evidence_id": (r.raw or {}).get("image_evidence_id"), "details": (r.raw or {}).get("details"),

@@ -65,10 +65,16 @@ Switch the organization picker to **★ DeskNest Retail (Demo)**. A gold banner 
    (retest passed, approved), a False Urgency *false positive* with the reason, Subscription Trap after
    *legal review*. Open one: evidence, status history, comments, regulatory reference.
 3. **Remediation:** the task, owner, due date, approval and before/after retest.
-4. **Marketplace Monitor:** Amazon India, Flipkart (official API) and Meesho (manual evidence) seller accounts with
-   sample listings. Click **Sync**: the listing text is checked again ("Only 2 left", "Deal ends tonight").
+4. **Marketplace Monitor:** Amazon India, Flipkart (official API), Meesho and Myntra (manual evidence) seller
+   accounts with 6-7 sample SKUs each, some clean and some with urgency claims or extra charges. Click **Sync**:
+   the listing text is checked again ("Only 2 left", "+₹49 Protect Promise Fee").
    Say clearly: DarkGuard connects through the seller's own official API or uploaded evidence. It does not scrape
    marketplaces.
+   **SKU scan:** Scan Engine → New scan → asset *Meesho supplier account (demo data) listings*. Instead of URLs,
+   tick SKUs in the list (search by SKU or title). Under **Checks**, untick or tick individual points inside each
+   category; checks that cannot run on listing content are greyed with the reason. Start the scan.
+   (Workspaces created before this release: click **Sync** once to load the new SKUs; Myntra appears only in a
+   newly created demo workspace.)
 5. **Compliance Checklists:** the ErgoLift stand launch review. 3 compliant with evidence, 2 gaps (claims and open
    dark patterns), maker-checker sign-off, **PDF / Excel report**.
 6. **Reports, Audit Logs** (hash-chained), **Users & Access** (roles), **Integrations & AI** (OpenAI, Claude, Gemini,

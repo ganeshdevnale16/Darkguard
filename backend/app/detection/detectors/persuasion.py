@@ -40,7 +40,7 @@ def detect_false_urgency(ctx: DetectorContext) -> list[Detection]:
         rel = d.get("reload")
         found = []
         # FU-001: countdown resets on reload
-        if rel and rel.get("timers_before") and rel.get("timers_after"):
+        if ctx.on("FU-001") and rel and rel.get("timers_before") and rel.get("timers_after"):
             for before, after in zip(rel["timers_before"], rel["timers_after"]):
                 sb, sa = _secs(before), _secs(after)
                 if sb is not None and sa is not None and sa >= sb - 1:
@@ -52,7 +52,7 @@ def detect_false_urgency(ctx: DetectorContext) -> list[Detection]:
         for pat, kind in SCARCITY_PATTERNS:
             for m in re.finditer(pat, text, re.IGNORECASE):
                 claims.append({"text": m.group(0), "kind": kind})
-        if rel and rel.get("text_after"):
+        if ctx.on("FU-003") and rel and rel.get("text_after"):
             before_n = re.findall(r"only (\d+) (?:left|remaining|in stock)", text)
             after_n = re.findall(r"only (\d+) (?:left|remaining|in stock)", norm(rel["text_after"]))
             if before_n and after_n and before_n[0] != after_n[0]:
@@ -60,13 +60,13 @@ def detect_false_urgency(ctx: DetectorContext) -> list[Detection]:
                               f"'only {after_n[0]} left' on reload without a purchase", "weight": 0.85})
         distinct = {c["text"] for c in claims}
         ai = {}
-        if claims and ctx.ai_classify:
+        if claims and ctx.ai_classify and ctx.on("FU-002"):
             ai = ctx.ai_classify("FALSE_URGENCY", {f"s{i}": c for i, c in enumerate(sorted(distinct))})
         ai_strong = [v for v in ai.values() if v["label"] == "manipulative" and v["score"] >= 0.8]
-        if len(distinct) >= 2 or ai_strong:
+        if ctx.on("FU-002") and (len(distinct) >= 2 or ai_strong):
             found.append({"rule": "FU-002:v1", "detail": f"{len(distinct)} urgency/scarcity claims on one page",
                           "weight": 0.65 + (0.1 if ai_strong else 0)})
-        elif distinct and not found:
+        elif ctx.on("FU-002") and distinct and not found:
             ctx.notes.append(f"INSUFFICIENT_EVIDENCE: single urgency claim on {cap.url} ('{next(iter(distinct))}'); "
                              "not raised without corroboration")
         if not found:
@@ -93,11 +93,12 @@ def detect_confirm_shaming(ctx: DetectorContext) -> list[Detection]:
                 candidates[f"c{i}"] = c
         if not candidates:
             continue
-        ai = ctx.ai_classify("CONFIRM_SHAMING", {k: v["text"] for k, v in candidates.items()}) if ctx.ai_classify else {}
+        ai = (ctx.ai_classify("CONFIRM_SHAMING", {k: v["text"] for k, v in candidates.items()})
+              if ctx.ai_classify and ctx.on("CS-002") else {})
         for k, c in candidates.items():
-            lex = bool(SHAME_RE.search(c["text"]))
+            lex = ctx.on("CS-001") and bool(SHAME_RE.search(c["text"]))
             a = ai.get(k)
-            ai_hit = bool(a and a["label"] == "manipulative" and a["score"] >= 0.8)
+            ai_hit = ctx.on("CS-002") and bool(a and a["label"] == "manipulative" and a["score"] >= 0.8)
             if not (lex or ai_hit):
                 continue
             accept = [o for o in cap.data.get("controls", []) if o.get("in_dialog") == c.get("in_dialog")

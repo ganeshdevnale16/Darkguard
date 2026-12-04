@@ -23,7 +23,7 @@ def test_demo_workspace_lifecycle(client):
     # marketplace listings were checked too
     assert any(f.get("marketplace") for f in items), "no marketplace findings"
     conns = u.get(f"/orgs/{org}/marketplace-connections").json()
-    assert {c["marketplace"] for c in conns} == {"amazon_in", "flipkart", "meesho"}
+    assert {c["marketplace"] for c in conns} == {"amazon_in", "flipkart", "meesho", "myntra"}
     # dashboard has a trend over several weeks
     dash = u.get(f"/orgs/{org}/dashboard").json()
     assert len(dash["trend"]) >= 2
@@ -51,6 +51,33 @@ def test_demo_workspace_lifecycle(client):
         assert rows and all(x["image_evidence_id"] for x in rows), rows
         img = u.c.get(f"/api/v1/orgs/{org}/evidence/{rows[0]['image_evidence_id']}/content", headers=u.h())
         assert img.status_code == 200 and img.content[:4] == b"\x89PNG"
+
+    # every demo marketplace account has 5-10 sample SKUs
+    for c in conns:
+        n = len(u.get(f"/orgs/{org}/marketplace-connections/{c['id']}/listings").json())
+        assert 5 <= n <= 10, (c["marketplace"], n)
+
+    # SKU scan from the Scan Engine: pick SKUs and individual checks instead of typing URLs
+    meesho = next(c for c in conns if c["marketplace"] == "meesho")
+    mk_asset = next(a for a in u.get(f"/orgs/{org}/assets").json() if a["marketplace_connection_id"] == meesho["id"])
+    tree = u.get(f"/orgs/{org}/frameworks/IN-CCPA-2023/checks?scan_type=listings").json()
+    dp = next(c for c in tree if c["code"] == "DRIP_PRICING")
+    assert [x["id"] for x in dp["checks"] if x["applicable"]] == ["DP-003"], dp
+    assert not any(x["applicable"] for c in tree if c["code"] == "NAGGING" for x in c["checks"])
+    found = u.get(f"/orgs/{org}/marketplace-connections/{meesho['id']}/listings?q=MSH-7781").json()
+    pick = [x["id"] for x in found if x["external_id"] in ("MSH-77814", "MSH-77816")]
+    assert len(pick) == 2
+    r = u.post(f"/orgs/{org}/scans", {"asset_id": mk_asset["id"], "listing_ids": pick, "use_ai": False,
+                                      "categories": ["DRIP_PRICING"], "rules": ["DP-003"]})
+    assert r.status_code == 201, r.text
+    sku_scan = u.get(f"/orgs/{org}/scans/{r.json()['id']}").json()
+    assert sku_scan["state"] == "completed" and sku_scan["pages_captured"] == 2, sku_scan
+    assert sku_scan["findings_count"] == 2 and set(sku_scan["config"]["skus"]) == {"MSH-77814", "MSH-77816"}, sku_scan
+    assert {f["category_name"] for f in sku_scan["findings"]} == {"Drip Pricing"}, sku_scan["findings"]
+    bad = u.post(f"/orgs/{org}/scans", {"asset_id": mk_asset["id"], "listing_ids": pick, "categories": ["DRIP_PRICING"],
+                                        "rules": ["FU-002"]})
+    assert bad.status_code == 422, bad.text
+    assert u.post(f"/orgs/{org}/scans", {"asset_id": mk_asset["id"], "use_ai": False}).status_code == 422  # no SKUs
 
     # Quick Check in the demo workspace never opens live sites and never fails
     for link in ("https://www.flipkart.com/some-product/p/itm123", "https://www.amazon.in/dp/B0G93D3WYN",

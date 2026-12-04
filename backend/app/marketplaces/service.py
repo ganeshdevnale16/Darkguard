@@ -91,17 +91,25 @@ def sync_connection(org_id, connection_id, ctx=None) -> dict:
         return {"synced": len(items), **result}
 
 
-def check_listings(db, conn: MarketplaceConnection, items: list, use_ai: bool = True) -> dict:
-    """Stores each listing's content as evidence and runs the text detectors on it (one marketplace scan)."""
+# Categories whose checks can read listing content (see `works_on: listing` in the rule pack).
+LISTING_CATEGORIES = ["FALSE_URGENCY", "DRIP_PRICING"]
+
+
+def check_listings(db, conn: MarketplaceConnection, items: list, use_ai: bool = True, scan: ScanJob | None = None,
+                   categories: list[str] | None = None, rules: list[str] | None = None) -> dict:
+    """Stores each listing's content as evidence and runs the listing checks on it (one marketplace scan).
+    Sync creates its own scan; a SKU scan started from the Scan Engine passes its queued scan job."""
     org_id = conn.org_id
-    asset = ensure_asset(db, conn)
-    pack = load_pack("IN-CCPA-2023")
-    scan = ScanJob(org_id=org_id, asset_id=asset.id, scan_type="marketplace_page", framework=pack["framework"],
-                   framework_version=pack["version"], state="running", started_at=datetime.now(UTC),
-                   config={"source": "marketplace_api", "connection_id": str(conn.id), "marketplace": conn.marketplace,
-                           "controlled_by": "seller"})
-    db.add(scan)
-    db.flush()
+    if scan is None:
+        asset = ensure_asset(db, conn)
+        pack = load_pack("IN-CCPA-2023")
+        scan = ScanJob(org_id=org_id, asset_id=asset.id, scan_type="marketplace_page", framework=pack["framework"],
+                       framework_version=pack["version"], state="running", started_at=datetime.now(UTC),
+                       config={"source": "marketplace_api", "connection_id": str(conn.id),
+                               "marketplace": conn.marketplace, "controlled_by": "seller"})
+        db.add(scan)
+        db.flush()
+    cats = [c for c in (categories or LISTING_CATEGORIES) if c in LISTING_CATEGORIES]
     caps = []
     for i, it in enumerate(items):
         url = it.url or f"{conn.marketplace}://listing/{it.external_id}"
@@ -128,8 +136,45 @@ def check_listings(db, conn: MarketplaceConnection, items: list, use_ai: bool = 
         text = (it.raw or {}).get("page_text") or f"{it.title}. {it.description or ''}"
         caps.append(Capture(i, f"listing {it.external_id}", "listings", url,
                             {"text": text, "prices": [], "controls": [], "checkboxes": []}, ev_ids))
-    detections, notes = detect(caps, ["FALSE_URGENCY"], ai_classifier(db, org_id, scan.id) if use_ai else None)
+    detections, notes = detect(caps, cats, ai_classifier(db, org_id, scan.id) if use_ai else None, rules=rules) \
+        if cats else ([], ["none of the selected categories has a check that reads listing content"])
     diff = persist(db, scan, detections, use_ai=use_ai)
     scan.state, scan.finished_at, scan.pages_captured = "completed", datetime.now(UTC), len(items)
     scan.findings_count, scan.notes, scan.diff, scan.progress = len(detections), notes, diff, 100
     return {"detections": len(detections), "scan_id": str(scan.id)}
+
+
+def listing_objects(rows) -> list[Listing]:
+    return [Listing(r.external_id, r.title, r.description, r.price, r.mrp, r.url, r.controlled_by, r.raw or {})
+            for r in rows]
+
+
+def run_listing_scan(org_id, scan_id) -> str:
+    """Executes a Scan Engine job over selected SKUs of a marketplace connection (config.listing_ids)."""
+    from app.workers.scan_runner import _notify_results
+
+    with scoped_session(org_id) as db:
+        scan = db.get(ScanJob, scan_id)
+        if not scan or scan.state in ("cancelled", "completed"):
+            return scan.state if scan else "missing"
+        cfg = scan.config
+        conn = db.get(MarketplaceConnection, cfg["connection_id"])
+        ids = [str(x) for x in cfg.get("listing_ids", [])]
+        rows = [r for r in db.scalars(select(MarketplaceListing).where(MarketplaceListing.connection_id == conn.id))
+                if str(r.id) in ids]
+        scan.state, scan.started_at, scan.progress = "running", datetime.now(UTC), 10
+        result = check_listings(db, conn, listing_objects(rows), use_ai=bool(cfg.get("use_ai", True)), scan=scan,
+                                categories=cfg.get("categories"), rules=cfg.get("rules"))
+        missing = len(ids) - len(rows)
+        if missing:
+            scan.notes = (scan.notes or []) + [f"{missing} selected listing(s) no longer exist and were skipped"]
+        asset = db.get(DigitalAsset, scan.asset_id)
+        asset.last_scanned_at = scan.finished_at
+        audit.record(db, audit.SYSTEM, "scan.completed", org_id=org_id, resource_type="scan", resource_id=scan.id,
+                     after={"listings": len(rows), "detections": result["detections"],
+                            "new_findings": len(scan.diff["new"])})
+        for fid in scan.diff["new"] + scan.diff["reappeared"]:
+            audit.record(db, audit.SYSTEM, "finding.created" if fid in scan.diff["new"] else "finding.reopened",
+                         org_id=org_id, resource_type="finding", resource_id=fid)
+        _notify_results(db, scan, scan.diff)
+        return scan.state

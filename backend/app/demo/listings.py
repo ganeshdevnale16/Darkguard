@@ -10,6 +10,7 @@ MARKETS = {
     "amazon_in": ("Amazon India seller account (demo data)", "Amazon.in", "official_api"),
     "flipkart": ("Flipkart seller account (demo data)", "Flipkart", "official_api"),
     "meesho": ("Meesho supplier account (demo data)", "Meesho", "manual_evidence"),
+    "myntra": ("Myntra seller account (demo data)", "Myntra", "manual_evidence"),
 }
 
 # market, external_id, title, price, mrp, description, details, illustration
@@ -29,6 +30,65 @@ ITEMS = [
     ("meesho", "MSH-77812", "DeskNest Foldable Laptop Stand (Supplier pack)", 749, 1299,
      "Limited stock! Only 3 left. Price going up tomorrow. ₹49 extra charges for Cash on Delivery.",
      {"Net quantity": "1 N"}, "stand"),
+    # --- more demo SKUs per marketplace: a mix of clean listings and potential dark patterns (demo data only)
+    ("amazon_in", "B0DESK0003", "DeskNest Wireless Vertical Ergonomic Mouse, 2.4 GHz + Bluetooth", 1199, 1999,
+     "Rechargeable vertical mouse with three DPI levels and silent clicks. 1-year warranty.",
+     {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "China"}, "mouse"),
+    ("amazon_in", "B0DESK0004", "DeskNest LED Desk Lamp with 15W Wireless Charger", 1899, 3499,
+     "Lightning deal ends in 02:14:09! Only 4 left in stock. Five colour modes, USB-C powered.",
+     {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "China"}, "lamp"),
+    ("amazon_in", "B0DESK0005", "DeskNest Cable Management Kit, 120 Pieces", 499, 899,
+     "Clips, sleeves and ties for a tidy desk. +₹79 installation fee applies on every order.",
+     {"Net quantity": "120 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "kit"),
+    ("amazon_in", "B0DESK0006", "DeskNest Memory-Foam Keyboard and Mouse Wrist Rest Set", 649, 999,
+     "Breathable cover, non-slip base. Machine-washable cover.",
+     {"Net quantity": "2 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "mat"),
+    ("amazon_in", "B0DESK0007", "DeskNest Single Monitor Arm, Gas Spring, 17-32 inch", 3299, 5999,
+     "Hurry, deal ends tonight! VESA 75/100, holds 2-9 kg, cable channel included.",
+     {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "China"}, "riser"),
+    ("flipkart", "DNMOUSE03", "DeskNest SilentClick Wireless Mouse", 549, 999,
+     "Only 1 left! 112 people are viewing this right now. 18-month battery life.",
+     {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "mouse"),
+    ("flipkart", "DNHUB04", "DeskNest 4-Port USB 3.0 Hub", 699, 1199,
+     "Four USB 3.0 ports, 5 Gbps, aluminium body. 1-year warranty.",
+     {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "China"}, "hub"),
+    ("flipkart", "DNLAMP05", "DeskNest Clamp-On Architect Desk Lamp", 1299, 2199,
+     "Adjustable arm, warm and cool light. ₹99 handling charges and ₹40 packaging fee apply at checkout.",
+     {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "lamp"),
+    ("flipkart", "DNMAT06", "DeskNest XL Desk Mat, Vegan Leather, 90 x 40 cm", 799, 1299,
+     "Spill-resistant surface, stitched edges, reversible colours.",
+     {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "mat"),
+    ("flipkart", "DNFOOT07", "DeskNest Adjustable Tilt Footrest", 1499, 2499,
+     "Deal ends in 00:04:59. Hurry, last chance! Textured surface, three height levels.",
+     {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "riser"),
+    ("meesho", "MSH-77813", "DeskNest Foldable Mobile Stand (Pack of 2)", 199, 499,
+     "Adjustable angle, fits phones and small tablets.", {"Net quantity": "2 N"}, "stand"),
+    ("meesho", "MSH-77814", "DeskNest Laptop Cooling Pad, 5 Fans", 649, 1199,
+     "Selling fast! Only 5 left. ₹30 platform fee extra on prepaid orders.", {"Net quantity": "1 N"}, "hub"),
+    ("meesho", "MSH-77815", "DeskNest 3-Tier Desk Organiser", 349, 699,
+     "Mesh metal organiser with drawer. Easy assembly.", {"Net quantity": "1 N"}, "kit"),
+    ("meesho", "MSH-77816", "DeskNest Wooden Monitor Riser", 549, 999,
+     "Solid wood, holds up to 20 kg. ₹59 delivery charges extra.", {"Net quantity": "1 N"}, "riser"),
+    ("meesho", "MSH-77817", "DeskNest Keyboard Wrist Pad", 249, 499,
+     "Hurry! Price going up tomorrow. 23 people bought this in the last hour.", {"Net quantity": "1 N"}, "mat"),
+    ("myntra", "MYN-DN-101", "DeskNest Commuter Laptop Backpack, 15.6 inch", 1799, 3999,
+     "Hurry! Only 3 left. Offer ends today. Water-resistant, USB charging port.",
+     {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "bag"),
+    ("myntra", "MYN-DN-102", "DeskNest Slim Laptop Messenger Bag", 1499, 2999,
+     "Padded laptop compartment, adjustable strap.",
+     {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "bag"),
+    ("myntra", "MYN-DN-103", "DeskNest Canvas Tote with Laptop Sleeve", 999, 1999,
+     "Cotton canvas, fits 14 inch laptops. ₹99 convenience fee applies on this order.",
+     {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "bag"),
+    ("myntra", "MYN-DN-104", "DeskNest Tech Pouch Organiser", 599, 1099,
+     "Elastic loops for cables, chargers and drives.",
+     {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "sleeve"),
+    ("myntra", "MYN-DN-105", "DeskNest Rolling Laptop Trolley Bag", 3499, 6999,
+     "Selling fast! 52 people bought this today. ₹149 platform fee + ₹50 packaging charges.",
+     {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "China"}, "bag"),
+    ("myntra", "MYN-DN-106", "DeskNest Neoprene Laptop Sleeve, 14 inch", 699, 1199,
+     "Shock-absorbing neoprene with zip pocket.",
+     {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "sleeve"),
 ]
 
 ART = {
@@ -45,6 +105,17 @@ ART = {
              'fill="#8a97ab"/>',
     "sleeve": '<rect x="35" y="30" width="150" height="96" rx="14" fill="#2f4f6f"/><rect x="55" y="44" width="110" '
               'height="6" rx="3" fill="#6f8fb0"/><rect x="70" y="80" width="80" height="34" rx="6" fill="#3e6489"/>',
+    "mouse": '<path d="M110 20 C150 20 160 60 160 85 C160 115 140 130 110 130 C80 130 60 115 60 85 C60 60 70 20 110 20 Z" '
+             'fill="#5b6576"/><line x1="110" y1="22" x2="110" y2="65" stroke="#d7dce5" stroke-width="3"/>',
+    "lamp": '<rect x="70" y="120" width="80" height="12" rx="4" fill="#5b6576"/><path d="M110 120 L95 60 L140 30" '
+            'stroke="#8a97ab" stroke-width="6" fill="none"/><path d="M130 22 L175 40 L160 60 Z" fill="#c6a45c"/>',
+    "kit": '<g fill="#8a97ab"><rect x="40" y="40" width="40" height="40" rx="8"/><rect x="90" y="40" width="40" '
+           'height="40" rx="8"/><rect x="140" y="40" width="40" height="40" rx="8"/></g><path d="M40 105 C80 90 140 120 '
+           '180 100" stroke="#5b6576" stroke-width="6" fill="none"/>',
+    "mat": '<rect x="25" y="45" width="170" height="60" rx="10" fill="#2f4f6f"/><rect x="150" y="60" width="30" '
+           'height="30" rx="6" fill="#6f8fb0"/>',
+    "bag": '<rect x="55" y="40" width="110" height="90" rx="16" fill="#3e6489"/><path d="M85 40 C85 15 135 15 135 40" '
+           'stroke="#2f4f6f" stroke-width="8" fill="none"/><rect x="75" y="80" width="70" height="30" rx="6" fill="#6f8fb0"/>',
 }
 
 
