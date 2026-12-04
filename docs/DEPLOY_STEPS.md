@@ -65,6 +65,11 @@ Save, then **Manual Deploy → Deploy latest commit**.
 3. Optional Super Admin: in Neon's **SQL Editor** run
    `UPDATE users SET is_platform_admin = true WHERE email = 'you@yourcompany.com';`
 
+## Demo store and demo mode
+
+To deploy the DeskNest demonstration store on Vercel and run a demo, see [DEMO_SCRIPT.md](DEMO_SCRIPT.md).
+Settings → **Demo mode** creates a pre-filled sample organization.
+
 ## 5. Optional settings (Render → Environment)
 
 Email (so verification and alert emails arrive):

@@ -1,0 +1,61 @@
+# Demo day: DeskNest + DarkGuard
+
+Two parts: (A) a **live scan** of the DeskNest store you host on Vercel, and (B) the **demo workspace**, a pre-filled
+organization that shows the whole workflow. If anything live misbehaves, B works on its own.
+
+## Before the demo (15 minutes)
+
+1. **Deploy DeskNest on Vercel.** Add New → Project → import `Darkguard` → **Root Directory `demo-store/public`**,
+   Framework **Other**, no build command, no variables → Deploy. Open the URL; every page has a yellow
+   "Demonstration store" notice in the footer.
+2. **Redeploy DarkGuard on Render** (Manual Deploy → latest commit). The log shows `migrations applied`.
+3. **Sign in to DarkGuard** and create your real organization (e.g. "Acme Compliance").
+4. **Add DeskNest as an asset:** Digital Assets → New → type *E-commerce website*, URL = your Vercel URL.
+   Copy the verification token.
+5. **Prove ownership:** on GitHub open `demo-store/public/.well-known/darkguard-verify.txt` → Edit → replace the text
+   with the token → Commit. Wait ~30 s for Vercel, then in DarkGuard click **Check** (method: well-known file).
+   The asset turns **verified**.
+6. **Rehearse one scan** (step B2 below) so Render's free instance is awake. The first visit after 15 idle minutes
+   takes about a minute. Open the site 5 minutes before the demo.
+7. **Turn on Demo mode:** Settings → Demo mode → On. The organization picker now has **★ DeskNest Retail (Demo)**.
+
+## A. The live part (about 5 minutes)
+
+1. Show the DeskNest store as a shopper: the countdown that restarts on reload, "Only 3 left", the
+   "No thanks, I prefer paying full price" popup, the ₹199 warranty already ticked in the cart, ₹49 + ₹29 fees that
+   appear only at checkout, the "free" trial that wants a card with auto-renew ticked, and the four-step cancel.
+2. In your real organization: Scan Engine → New scan → DeskNest asset → type **Checkout journey**. The journey is
+   pre-filled for DeskNest. Start it. It takes 1–2 minutes. Point out that it **stops at "Pay now"**: DarkGuard never
+   submits a payment.
+3. Open the scan: Drip Pricing, Basket Sneaking, False Urgency and Confirm Shaming, each with screenshots, DOM and
+   SHA-256 hashed evidence. Then run **Subscription journey** for the Subscription Trap.
+4. Compliance Checklists → New review → product URL `<vercel URL>/product`, linked to the asset → **Auto-check**.
+   It reads MRP, net quantity, manufacturer, origin and flags "Doctor recommended".
+
+## B. The demo workspace (about 10 minutes)
+
+Switch the organization picker to **★ DeskNest Retail (Demo)**. A gold banner marks it as sample data.
+
+1. **Overview:** 4 assets, 3 marketplaces, findings by category, a weekly trend, fix turnaround, posture.
+2. **Findings:** every stage of the lifecycle. Drip Pricing *in remediation*, Basket Sneaking *resolved*
+   (retest passed, approved), a False Urgency *false positive* with the reason, Subscription Trap after
+   *legal review*. Open one: evidence, status history, comments, regulatory reference.
+3. **Remediation:** the task, owner, due date, approval and before/after retest.
+4. **Marketplace Monitor:** Amazon India, Flipkart (official API) and Meesho (manual evidence) seller accounts with
+   sample listings. Click **Sync**: the listing text is checked again ("Only 2 left", "Deal ends tonight").
+   Say clearly: DarkGuard connects through the seller's own official API or uploaded evidence. It does not scrape
+   marketplaces.
+5. **Compliance Checklists:** the ErgoLift stand launch review. 3 compliant with evidence, 2 gaps (claims and open
+   dark patterns), maker-checker sign-off, **PDF / Excel report**.
+6. **Reports, Audit Logs** (hash-chained), **Users & Access** (roles), **Integrations & AI** (OpenAI, Claude, Gemini,
+   Azure OpenAI, Microsoft Foundry).
+7. New scans in the demo workspace replay the recorded DeskNest pages, so they finish in seconds and always give the
+   same result.
+
+**Reset** between audiences: Settings → Demo mode → *Reset sample data*. **Off** archives the demo workspace.
+
+## Talking points
+
+- Findings are *potential* dark patterns that need human review, not legal determinations.
+- Only verified, authorised assets are scanned. There's no CAPTCHA bypass, and payments are never submitted.
+- DeskNest is fictional and built for this demo; the store says so on every page.
