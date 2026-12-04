@@ -146,6 +146,8 @@ def test_block_page_and_review_signals(client, tmp_path, monkeypatch):
     sig = review_signals("Sale starts in 11 Hrs : 35 Min : 49 Sec Hot Deal 87% 1,999 ₹268 +₹9 Protect Promise Fee")
     assert sig["extra_fees"]["result"] == "review" and sig["countdown"]["result"] == "review", sig
     assert review_signals("Plain product ₹499")["extra_fees"]["result"] == "found"
+    cod = review_signals("A charge of ₹79 is applied to all orders of ₹1199 and below. ₹99 extra charges for all COD orders.")
+    assert len(cod["extra_fees"]["matches"]) == 2, cod
 
     (tmp_path / "index.html").write_text("<html><head><title>Online Shopping India</title></head><body>"
                                          "<h1>Wow, looks like all of India is here!</h1><p>Hang in there.</p>"
@@ -162,3 +164,35 @@ def test_block_page_and_review_signals(client, tmp_path, monkeypatch):
         assert r.json()["state"] == "needs_manual_intervention", r.json()
         assert "extension" in r.json()["failure_reason"]
     srv.shutdown()
+
+
+ACCORDION_PAGE = """<html><head><meta charset="utf-8"><title>Morph Foldable Deskmat with Laptop Stand</title></head><body>
+<h1>Morph Foldable Deskmat with Laptop Stand</h1>
+<p>₹2299 <s>₹2999</s> MRP Inclusive of all taxes 4.7/5 (58 reviews)</p>
+<button aria-expanded="false" id="pd" onclick="document.getElementById('pdbody').innerHTML='Net Quantity: 1 N | Manufactured by: Deskline Products Pvt Ltd, Pune | Country of Origin: China'; this.setAttribute('aria-expanded','true')">Product Details</button><div id="pdbody"></div>
+<button aria-expanded="false">Specifications</button>
+<div style="display:none">Marketed by: DailyDesk Retail LLP, Delhi. Customer care: 1800 000 000</div>
+<a href="/returns">Returns policy</a>
+""" + ("<p>Comfortable posture, compact design, easy to carry, thin and lightweight.</p>" * 6) + "</body></html>"
+
+
+def test_collapsed_sections_and_mrp_before_label(client, tmp_path):
+    from app.quickcheck import extract_rules
+
+    got = extract_rules("Deskmat ₹2299 ₹2999 MRP Inclusive of all taxes 4.7/5 (58 reviews)", None)
+    assert got["mrp"]["value"] == "2,999" and got["selling_price"]["value"] == "2,299", got
+
+    (tmp_path / "index.html").write_text(ACCORDION_PAGE)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(_H, directory=str(tmp_path)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    u = register(client, "Accordion")
+    org = make_org(u, "Accordion Org")
+    r = u.post(f"/orgs/{org}/quick-checks", {"url": f"http://127.0.0.1:{srv.server_port}/", "attest": True,
+                                              "use_ai": False})
+    srv.shutdown()
+    assert r.status_code == 201 and r.json()["state"] == "completed", r.text
+    ex = {row["field"]: row for row in r.json()["report"]["extracted"]}
+    assert ex["mrp"]["value"] == "2,999", ex["mrp"]
+    assert "China" in ex["country_of_origin"]["value"], ex
+    assert "Deskline" in ex["manufacturer"]["value"], ex
+    assert r.json()["report"]["label_checks"]["country_of_origin"]["result"] != "not_found"

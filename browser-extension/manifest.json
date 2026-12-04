@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DarkGuard: Check this page",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Send the product page you are viewing to your DarkGuard AI workspace for a Quick Check (details, labels, dark patterns, with proof).",
   "action": { "default_popup": "popup.html", "default_title": "Check with DarkGuard" },
   "permissions": ["activeTab", "scripting", "storage"],

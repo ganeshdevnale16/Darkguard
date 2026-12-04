@@ -20,6 +20,7 @@ from app.core.config import get_settings
 from app.scanner.ssrf import BlockedTarget, check_url, host_allowed
 
 EXTRACT_JS = (Path(__file__).with_name("extract.js")).read_text()
+EXPAND_JS = (Path(__file__).with_name("expand.js")).read_text()
 
 PAYMENT_CLICK_RE = re.compile(r"\b(pay( now)?|place (your )?order|confirm (and|&) pay|complete purchase|buy now and pay|make payment|submit payment)\b", re.I)
 PAYMENT_HOSTS = ("razorpay.com", "paytm.in", "payu.in", "payumoney.com", "ccavenue.com", "cashfree.com", "stripe.com",
@@ -88,8 +89,10 @@ class RunResult:
 
 class JourneyRunner:
     def __init__(self, allowed_hosts: list[str], device: str = "desktop", locale: str = "en-IN",
-                 max_seconds: int | None = None, log=None, nav_timeout_ms: int = 20000):
+                 max_seconds: int | None = None, log=None, nav_timeout_ms: int = 20000,
+                 expand_sections: bool = True):
         self.nav_timeout_ms = nav_timeout_ms
+        self.expand_sections = expand_sections  # open collapsed "Product details" sections before reading the page
         self.allowed = [h.lower() for h in allowed_hosts]
         self.device, self.locale = device, locale
         self.deadline = time.monotonic() + (max_seconds or get_settings().scan_timeout_seconds)
@@ -123,7 +126,15 @@ class JourneyRunner:
             page.wait_for_load_state("networkidle", timeout=4000)
         except PWError:
             pass
+        expanded = {}
+        if self.expand_sections:
+            try:
+                expanded = page.evaluate(EXPAND_JS) or {}
+            except PWError:
+                expanded = {}
         data = page.evaluate(EXTRACT_JS)
+        if expanded.get("hidden_text"):
+            data["hidden_text"] = expanded["hidden_text"]
         if BOT_WALL_RE.search(data.get("text", "")[:3000]) or BOT_WALL_RE.search(data.get("title", "")):
             if BUSY_RE.search(data.get("text", "")[:3000]):
                 raise ManualIntervention(f"the site showed a busy/waiting page at {page.url} instead of the content")

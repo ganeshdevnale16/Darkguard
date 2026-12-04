@@ -35,7 +35,18 @@ FIELDS = {
 LABEL_CHECKS = ["mrp_shown", "incl_taxes", "net_quantity_shown", "manufacturer_details", "country_of_origin",
                 "return_policy", "claim_language"]
 AMOUNT_RE = re.compile(r"(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d{1,2})?)", re.I)
-MRP_RE = re.compile(r"\bm\.?r\.?p\.?\b[^₹\d]{0,25}(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d{1,2})?)", re.I)
+MRP_RE = re.compile(r"\bm\.?r\.?p\.?\b(?:[^₹\d\n]{0,25}(?:₹|rs\.?|inr)\s*|[ \t]*[:\-][ \t]*)([\d,]*\d(?:\.\d{1,2})?)",
+                    re.I)
+# "₹2999 MRP" (amount first, same line), used only when no "MRP ₹2999" is on the page.
+MRP_AFTER_RE = re.compile(r"(?:₹|rs\.?|inr)[ \t]*([\d,]*\d(?:\.\d{1,2})?)[ \t]*\(?[ \t]*m\.?r\.?p\b", re.I)
+
+
+def _mrp_matches(text: str) -> list:
+    return list(MRP_RE.finditer(text)) or list(MRP_AFTER_RE.finditer(text))
+
+
+def _mrp_val(m) -> str:
+    return m.group(1)
 ORIGIN_RE = re.compile(r"country of origin\s*[:\-]?\s*([a-z]+(?:\s+[a-z]+)?)", re.I)
 TWO_WORD_PREFIX = {"united", "south", "north", "sri", "hong", "new", "saudi", "czech", "costa", "el", "puerto"}
 NETQ_RE = re.compile(r"net\s*(?:qty|quantity|wt|weight|content)\.?\s*[:\-]?\s*([^\n|;]{1,30})", re.I)
@@ -43,7 +54,9 @@ UNIT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*([a-z]+)", re.I)
 
 
 FEE_RE = re.compile(r"\+\s*(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d+)?\s*[^.\n₹]{0,40}?\bfees?\b|"
-                    r"\b(?:platform|convenience|handling|packaging|protect\w*|promise|service|small cart)\s+fees?\b", re.I)
+                    r"\b(?:platform|convenience|handling|packaging|protect\w*|promise|service|small cart)\s+fees?\b|"
+                    r"(?:₹|rs\.?|inr)\s*[\d,]+\s+(?:extra|additional)\s+charges?\b|"
+                    r"\b(?:a|extra|additional|delivery|shipping|cod|handling)\s+charges?\s+of\s+(?:₹|rs\.?|inr)\s*[\d,]+", re.I)
 COUNTDOWN_RE = re.compile(r"\b(?:ends?|starts?|expires?|left|closes?)\s+in\s*:?\s*\d{1,3}\s*(?:h|hrs?|hours?|m|mins?|minutes?|d|days?)\b"
                           r"|\b\d{1,2}\s*(?:hrs?|h)\s*[:\s]\s*\d{1,2}\s*(?:mins?|m)\s*[:\s]\s*\d{1,2}\s*(?:secs?|s)\b", re.I)
 
@@ -96,8 +109,8 @@ def _amount(field: str, expected: str, text: str) -> dict:
     if want is None:
         return {"result": "not_checked", "note": "enter a number, e.g. 2999"}
     if field == "mrp":
-        for m in MRP_RE.finditer(text):
-            got = _num(m.group(1))
+        for m in _mrp_matches(text):
+            got = _num(_mrp_val(m))
             if got is not None and abs(got - want) > 0.5:
                 return {"result": "mismatch", "found": f"₹{got:,.0f}", "quote": _quote(text, m.start(), m.end()),
                         "note": f"page shows MRP ₹{got:,.0f}, you entered ₹{want:,.0f}"}
@@ -251,8 +264,8 @@ def extract_rules(text: str, title: str | None = None) -> dict:
         put("name", name, *pos)
     elif name:
         out["name"] = {"value": name, "quote": f"page title: {title}", "source": "rules"}
-    if m := MRP_RE.search(text):
-        put("mrp", f"{_num(m.group(1)):,.0f}", m.start(), m.end())
+    if m := next(iter(_mrp_matches(text)), None):
+        put("mrp", f"{_num(_mrp_val(m)):,.0f}", m.start(), m.end())
     mrp_val = _num(out["mrp"]["value"]) if "mrp" in out else None
     for m in AMOUNT_RE.finditer(text):
         v = _num(m.group(1))
@@ -454,7 +467,11 @@ def run_quick_check(db: Session, org_id, user_id, url: str, product: dict, use_a
         scan.finished_at, scan.notes = datetime.now(UTC), notes + result.notes
         return scan
     links = cap.data.get("links", []) + [c.get("href") or "" for c in cap.data.get("controls", [])]
-    return _finish(db, scan, asset, caps, text=cap.data.get("text", ""), links=links, title=cap.data.get("title"),
+    full_text = cap.data.get("text", "")
+    if cap.data.get("hidden_text"):
+        # Text from collapsed sections (Product details, Specifications...) that the page keeps but does not show.
+        full_text += "\n[collapsed section] " + cap.data["hidden_text"]
+    return _finish(db, scan, asset, caps, text=full_text, links=links, title=cap.data.get("title"),
                    url=cap.url, screenshot_id=caps[0].evidence_ids[0], dom_id=caps[0].evidence_ids[1], product=product,
                    use_ai=use_ai, user_id=user_id, notes=notes + result.notes, source="browser")
 
