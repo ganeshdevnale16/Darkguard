@@ -58,8 +58,9 @@ Save, then **Manual Deploy → Deploy latest commit**.
 
 ## 4. First use
 
-1. Register and create your organization. In production, verification emails need SMTP (step 5). Until then,
-   the verification token is printed in the Render **Logs** ("Your verification token: ...").
+1. Register and create your organization. Without an email service you are signed in straight away (no
+   verification step). Once you add SMTP (step 5), new accounts must verify their email; set
+   `DG_REQUIRE_EMAIL_VERIFICATION=false` to keep it off, or `true` to force it on.
 2. Set up MFA in Settings (required for owners and admins), then sign in again.
 3. Optional Super Admin: in Neon's **SQL Editor** run
    `UPDATE users SET is_platform_admin = true WHERE email = 'you@yourcompany.com';`

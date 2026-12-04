@@ -59,6 +59,7 @@ export function Login() {
 }
 
 export function Register() {
+  const { signIn } = useAuth();
   const [form, setForm] = useState({ full_name: "", email: "", password: "" });
   const [token, setToken] = useState("");
   const [registered, setRegistered] = useState(false);
@@ -70,6 +71,13 @@ export function Register() {
     e.preventDefault();
     a.run(async () => {
       const r = await post("/auth/register", form);
+      if (r.verification_required === false) {
+        // No email service configured: sign straight in.
+        const t = await post("/auth/login", { email: form.email, password: form.password });
+        if (t.access_token) { await signIn(t.access_token, t.user); nav("/"); return; }
+        nav("/login");
+        return;
+      }
       setRegistered(true);
       if (r.dev_verification_token) {
         setDevToken(r.dev_verification_token);

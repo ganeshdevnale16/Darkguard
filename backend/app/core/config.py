@@ -77,6 +77,16 @@ class Settings(BaseSettings):
     # (e.g. the bundled demo shop). Must stay false in production.
     allow_private_targets: bool = False
 
+    # Email verification on sign-up. Unset = required only when an email service is configured
+    # (DG_MAIL_BACKEND=smtp), so a fresh deployment without email lets people sign in straight away.
+    require_email_verification: bool | None = None
+
+    @property
+    def email_verification_required(self) -> bool:
+        if self.require_email_verification is not None:
+            return self.require_email_verification
+        return os.environ.get("DG_MAIL_BACKEND", "console") == "smtp"
+
     lockout_threshold: int = 5
     lockout_window_minutes: int = 15
 

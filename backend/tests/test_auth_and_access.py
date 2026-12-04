@@ -152,3 +152,18 @@ def test_audit_log_is_append_only_and_chained(client):
             assert "permission denied" in str(e) or "append-only" in str(e)
     csv = owner.get(f"/orgs/{org}/audit-logs/export")
     assert csv.status_code == 200 and "org.created" in csv.text
+
+
+def test_signup_without_email_service_skips_verification(client, monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "require_email_verification", None)
+    monkeypatch.delenv("DG_MAIL_BACKEND", raising=False)
+    r = client.post("/api/v1/auth/register", json={"email": "noemail@example.com", "password": "long-enough-pass-1",
+                                                   "full_name": "No Email"})
+    assert r.status_code == 201 and r.json()["verification_required"] is False
+    assert "dev_verification_token" not in r.json()
+    r = client.post("/api/v1/auth/login", json={"email": "noemail@example.com", "password": "long-enough-pass-1"})
+    assert r.status_code == 200 and r.json()["access_token"]
+    monkeypatch.setenv("DG_MAIL_BACKEND", "smtp")  # once email is configured, verification is required again
+    assert get_settings().email_verification_required is True

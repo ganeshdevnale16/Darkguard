@@ -102,15 +102,18 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
     email = body.email.lower()
     if db.scalar(select(User).where(func.lower(User.email) == email)):
         raise HTTPException(409, "an account with this email already exists")
+    required = get_settings().email_verification_required
     token = new_opaque_token()
     user = User(email=email, full_name=body.full_name, password_hash=hash_password(body.password),
-                email_verify_token_hash=sha256_hex(token))
+                email_verified=not required, email_verify_token_hash=sha256_hex(token) if required else None)
     db.add(user)
     db.flush()
-    mailer.send(email, "Verify your DarkGuard AI email", f"Your verification token: {token}")
+    if required:
+        mailer.send(email, "Verify your DarkGuard AI email", f"Your verification token: {token}")
     audit.record(db, audit_ctx(request, Principal(user, None)), "auth.registered", resource_type="user",
-                 resource_id=user.id)
-    return {"user": _user_out(user), **_dev_echo({"dev_verification_token": token})}
+                 resource_id=user.id, after={"email_verification_required": required})
+    out = {"user": _user_out(user), "verification_required": required}
+    return {**out, **_dev_echo({"dev_verification_token": token})} if required else out
 
 
 @router.post("/verify-email")
@@ -153,7 +156,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
                          resource_type="user", resource_id=user.id)
         db.commit()
         raise generic
-    if not user.email_verified:
+    if not user.email_verified and get_settings().email_verification_required:
         raise HTTPException(403, "verify your email before signing in")
     _auth_event(db, request, "login", True, user)
     if user.mfa_enabled:

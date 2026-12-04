@@ -20,6 +20,7 @@ os.environ.update({
     "DG_DATABASE_SYSTEM_URL": PG.format(user="darkguard_system", pw="darkguard_system"),
     "DG_EVIDENCE_DIR": tempfile.mkdtemp(prefix="dg-evidence-"),
     "DG_ALLOW_PRIVATE_TARGETS": "true",
+    "DG_REQUIRE_EMAIL_VERIFICATION": "true",
     "DG_CHROMIUM_PATH": os.environ.get("DG_CHROMIUM_PATH", "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome"),
 })
 sys.path.insert(0, str(ROOT))
