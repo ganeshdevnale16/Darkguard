@@ -74,7 +74,7 @@ def org_out(o: Organization) -> dict:
     return {k: getattr(o, k) for k in ("id", "name", "legal_name", "org_type", "industry", "country", "address",
                                        "gstin", "primary_contact", "compliance_contact", "email", "phone", "plan",
                                        "status", "verification_status", "retention_months", "risk_weights",
-                                       "created_at")}
+                                       "is_demo", "created_at")}
 
 
 @router.post("/orgs", status_code=201)

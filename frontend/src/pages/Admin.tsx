@@ -366,6 +366,53 @@ export function SuperAdmin() {
   );
 }
 
+function DemoMode() {
+  const { orgs, selectOrg, reloadOrgs } = useAuth();
+  const demo = useLoad(() => get<{ enabled: boolean; org_id: string | null; name: string | null; created_at: string | null }>("/me/demo-workspace"), []);
+  const a = useAction();
+  const busy = a.busy;
+  const on = !!demo.data?.enabled;
+  const run = (fn: () => Promise<void>, msg: string) => a.run(fn, msg);
+  const enable = (reset: boolean) => run(async () => {
+    const r = await post<{ org_id: string }>("/me/demo-workspace", { reset });
+    await reloadOrgs();
+    selectOrg(r.org_id);
+    demo.reload();
+  }, reset ? "Demo workspace rebuilt with fresh sample data." : "Demo workspace is on. You are now in DeskNest Retail (Demo).");
+  const disable = () => run(async () => {
+    await del("/me/demo-workspace");
+    const list = await reloadOrgs();
+    const real = list.find((o) => !o.is_demo);
+    if (real) selectOrg(real.id);
+    demo.reload();
+  }, "Demo workspace turned off and archived.");
+  return (
+    <div className="card space-y-3 text-sm">
+      <ErrorBox error={a.error || demo.error} />
+      <Success message={a.ok} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-semibold text-navy">Demo mode</h2>
+          <p className="text-slate-600">A separate sample organization, <b>DeskNest Retail (Demo)</b>, pre-filled with scans of the DeskNest demonstration store, findings at every stage, remediation work, a team, Amazon India, Flipkart and Meesho seller accounts with sample listings, and a product compliance checklist. Your real organizations are not changed.</p>
+        </div>
+        <label className="flex cursor-pointer items-center gap-2 font-medium">
+          <input type="checkbox" className="h-5 w-5" checked={on} disabled={busy || demo.loading} onChange={(e) => (e.target.checked ? enable(false) : disable())} aria-label="Demo mode" />
+          {busy ? "Preparing sample data…" : on ? "On" : "Off"}
+        </label>
+      </div>
+      {on && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button className="btn" disabled={busy} onClick={() => selectOrg(demo.data!.org_id!)}>Open demo workspace</button>
+          <button className="btn-ghost" disabled={busy} onClick={() => enable(true)}>Reset sample data</button>
+          {orgs.some((o) => !o.is_demo) && <button className="btn-ghost" disabled={busy} onClick={() => selectOrg(orgs.find((o) => !o.is_demo)!.id)}>Back to my organization</button>}
+          <span className="text-xs text-slate-500">Created {fmtDate(demo.data?.created_at)}</span>
+        </div>
+      )}
+      <p className="text-xs text-slate-500">In the demo workspace, new scans replay the recorded DeskNest pages through the real detectors, and marketplace syncs re-check the sample listings. Nothing is fetched from Amazon, Flipkart or Meesho. Use a normal organization to scan a live site.</p>
+    </div>
+  );
+}
+
 export function Settings() {
   const { user } = useAuth();
   const sessions = useLoad(() => get("/me/sessions"), []);
@@ -377,9 +424,10 @@ export function Settings() {
     <Page title="Settings">
       <ErrorBox error={a.error} />
       <Success message={a.ok} />
+      <DemoMode />
       <div className="card space-y-2 text-sm">
         <h2 className="font-semibold text-navy">Multi-factor authentication</h2>
-        <p>Status: <b>{user?.mfa_enabled ? "enabled" : "not enabled"}</b>. MFA is required for owners, admins, compliance heads and legal reviewers.</p>
+        <p>Status: <b>{user?.mfa_enabled ? "enabled" : "not enabled"}</b>. Optional, and recommended for owners and admins.</p>
         {!user?.mfa_enabled && !enroll && <button className="btn" onClick={() => a.run(async () => setEnroll(await post("/auth/mfa/enroll")))}>Set up authenticator app</button>}
         {enroll && (
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); a.run(async () => { await post("/auth/mfa/confirm", { code }); setEnroll(null); }, "MFA enabled. Sign in again to apply it to this session."); }}>

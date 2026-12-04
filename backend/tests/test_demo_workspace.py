@@ -1,0 +1,57 @@
+"""Demo workspace switch: pre-filled DeskNest organization built from the recorded store pages."""
+from tests.conftest import register
+
+
+def test_demo_workspace_lifecycle(client):
+    u = register(client, "Presenter")
+    assert u.get("/me/demo-workspace").json()["enabled"] is False
+
+    r = u.post("/me/demo-workspace", {})
+    assert r.status_code == 200, r.text
+    demo = r.json()
+    assert demo["enabled"] and demo["created"]
+    org = demo["org_id"]
+    listed = {o["id"]: o for o in u.get("/me/orgs").json()}
+    assert listed[org]["is_demo"] is True and listed[org]["plan"] == "enterprise"
+
+    # findings from all five detectors, at several workflow stages
+    items = u.get(f"/orgs/{org}/findings?limit=200").json()["items"]
+    cats = {f["category_code"] for f in items}
+    assert {"DRIP_PRICING", "BASKET_SNEAKING", "FALSE_URGENCY", "CONFIRM_SHAMING", "SUBSCRIPTION_TRAP"} <= cats, cats
+    statuses = {f["status"] for f in items}
+    assert {"resolved", "remediation_in_progress", "false_positive", "verified"} <= statuses, statuses
+    # marketplace listings were checked too
+    assert any(f.get("marketplace") for f in items), "no marketplace findings"
+    conns = u.get(f"/orgs/{org}/marketplace-connections").json()
+    assert {c["marketplace"] for c in conns} == {"amazon_in", "flipkart", "meesho"}
+    # dashboard has a trend over several weeks
+    dash = u.get(f"/orgs/{org}/dashboard").json()
+    assert len(dash["trend"]) >= 2
+    # checklist review with automatic results
+    reviews = u.get(f"/orgs/{org}/compliance-reviews").json()
+    assert reviews and reviews[0]["counts"]["gap"] >= 1
+
+    # a new scan in the demo workspace replays the recorded pages through the real detectors
+    assets = u.get(f"/orgs/{org}/assets").json()
+    web = next(a for a in assets if a["asset_type"] == "ecommerce_website")
+    r = u.post(f"/orgs/{org}/scans", {"asset_id": web["id"], "scan_type": "checkout", "use_ai": False,
+                                      "journeys": [{"name": "checkout", "steps": [
+                                          {"action": "goto", "url": web["base_url"] + "/", "label": "Home"}]}]})
+    assert r.status_code == 201, r.text
+    scan = u.get(f"/orgs/{org}/scans/{r.json()['id']}").json()
+    assert scan["state"] == "completed" and scan["findings_count"] > 0, scan
+
+    # demo marketplace sync re-checks the stored listings
+    r = u.post(f"/orgs/{org}/marketplace-connections/{conns[0]['id']}/sync")
+    assert r.status_code == 200 and r.json()["synced"] >= 1, r.text
+
+    # enabling again keeps the same workspace; reset builds a fresh one
+    assert u.post("/me/demo-workspace", {}).json()["org_id"] == org
+    fresh = u.post("/me/demo-workspace", {"reset": True}).json()
+    assert fresh["org_id"] != org
+    ids = {o["id"] for o in u.get("/me/orgs").json()}
+    assert org not in ids and fresh["org_id"] in ids
+
+    # turning demo mode off archives it
+    assert u.delete("/me/demo-workspace").json()["enabled"] is False
+    assert fresh["org_id"] not in {o["id"] for o in u.get("/me/orgs").json()}

@@ -18,6 +18,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -113,6 +114,7 @@ class Organization(TimestampMixin, Base):
     verification_status: Mapped[str] = mapped_column(String(20), default="unverified")
     risk_weights: Mapped[dict | None] = mapped_column(JSONB)
     retention_months: Mapped[int] = mapped_column(Integer, default=24)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

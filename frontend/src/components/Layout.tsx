@@ -55,7 +55,7 @@ export default function Layout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2">
           <select className="input max-w-xs" value={org?.id ?? ""} onChange={(e) => (e.target.value === "__new" ? nav("/organization/new") : selectOrg(e.target.value))} aria-label="Organization">
-            {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            {orgs.map((o) => <option key={o.id} value={o.id}>{o.is_demo ? `★ ${o.name}` : o.name}</option>)}
             <option value="__new">+ New organization…</option>
           </select>
           <div className="text-xs text-slate-500">{org ? `Roles: ${org.roles.join(", ").replace(/_/g, " ")} · plan ${org.plan}` : ""}</div>
@@ -63,6 +63,12 @@ export default function Layout() {
             {NAV.filter((n) => !n.perm || can(n.perm)).map((n) => <option key={n.to} value={n.to}>{n.label}</option>)}
           </select>
         </header>
+        {org?.is_demo && (
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-gold px-4 py-1.5 text-sm text-navy" role="status">
+            <span><b>Demo workspace</b> · sample data for DeskNest, a fictional store. Scans replay recorded pages; nothing here is a real company.</span>
+            <NavLink className="font-medium underline" to="/settings">Demo settings</NavLink>
+          </div>
+        )}
         <main className="min-w-0 flex-1 p-4 md:p-6">
           {accessError && (
             <div role="alert" className="mb-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-charcoal">

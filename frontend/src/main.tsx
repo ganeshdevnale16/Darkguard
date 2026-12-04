@@ -3,7 +3,8 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
 import Layout from "./components/Layout";
-import { Loading, Page } from "./components/ui";
+import { post } from "./api";
+import { ErrorBox, Loading, Page, useAction } from "./components/ui";
 import "./index.css";
 import {
   Audit, Integrations, Marketplaces, NewOrganization, Notifications, OrganizationPage, Regulatory, Settings, Subscription,
@@ -17,6 +18,22 @@ import Overview from "./pages/Overview";
 import { NewScan, ScanDetail, Scans } from "./pages/Scans";
 import { Evidence, Remediation, Reports } from "./pages/Workflow";
 
+function TryDemo() {
+  const { reloadOrgs, selectOrg } = useAuth();
+  const a = useAction();
+  return (
+    <div className="card mb-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+      <div><b className="text-navy">Just looking?</b> Open a pre-filled demo workspace for DeskNest, a fictional laptop-accessories store. You can turn it off later in Settings.</div>
+      <button className="btn" disabled={a.busy} onClick={() => a.run(async () => {
+        const r = await post<{ org_id: string }>("/me/demo-workspace", { reset: false });
+        await reloadOrgs();
+        selectOrg(r.org_id);
+      })}>{a.busy ? "Preparing sample data…" : "Try the demo workspace"}</button>
+      <ErrorBox error={a.error} />
+    </div>
+  );
+}
+
 function Protected() {
   const { ready, user, orgs } = useAuth();
   if (!ready) return <Loading label="Starting…" />;
@@ -25,6 +42,7 @@ function Protected() {
     return (
       <div className="mx-auto max-w-3xl p-6">
         <Page title="Welcome to DarkGuard AI" subtitle="Create your organization to begin. Consultants can create one per client.">
+          <TryDemo />
           <CreateOrg />
         </Page>
       </div>

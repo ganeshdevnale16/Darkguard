@@ -12,7 +12,7 @@ from app.core.notify import notify
 from app.detection.base import Capture
 from app.detection.pipeline import ai_classifier, detect, persist
 from app.evidence import storage
-from app.models import DigitalAsset, PageCapture, ScanJob, ScanLog
+from app.models import DigitalAsset, Organization, PageCapture, ScanJob, ScanLog
 from app.scanner.browser import JourneyRunner, ManualIntervention
 from app.scanner.ssrf import BlockedTarget, normalise_host
 
@@ -65,11 +65,19 @@ def execute_scan(org_id, scan_id) -> str:
         device, locale = scan.config.get("device", "desktop"), scan.config.get("locale", "en-IN")
         categories = scan.config.get("categories")
         max_seconds = int(scan.config.get("max_seconds", get_settings().scan_timeout_seconds))
+        is_demo = bool(db.get(Organization, org_id).is_demo)
     write("info", "scan started", {"journeys": [j.get("name") for j in journeys], "crawl": crawl_pages})
 
     try:
-        runner = JourneyRunner(allowed, device=device, locale=locale, max_seconds=max_seconds, log=write)
-        result = runner.run(journeys, start_url=crawl_start, crawl=crawl_pages)
+        if is_demo:
+            # Demo workspaces replay the recorded DeskNest pages; detection below runs for real.
+            from app.demo.fixture import replay
+
+            names = [j.get("name") for j in journeys if j.get("name") in ("checkout", "signup", "cancel")]
+            result = replay(names or None)
+        else:
+            runner = JourneyRunner(allowed, device=device, locale=locale, max_seconds=max_seconds, log=write)
+            result = runner.run(journeys, start_url=crawl_start, crawl=crawl_pages)
     except ManualIntervention as e:
         write("warn", str(e))
         return _finish_failed(org_id, scan_id, "needs_manual_intervention", "bot_protection", str(e))
