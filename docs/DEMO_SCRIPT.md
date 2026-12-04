@@ -96,3 +96,10 @@ In the demo workspace (Settings → Demo mode):
   labelled "demo workspace: sample page (DEMO DATA)".
 - Workspaces created before this update: press **Sync** on each account once (adds the images), or use
   Settings → Demo mode → **Reset demo data**.
+
+## DeskNest store: payment step
+
+The checkout journey now goes Cart → Address → **Payment (test mode)**. The scan captures the payment page and finds
+the ₹19 handling fee (drip pricing: ₹1,776 → ₹1,805), the pre-ticked ₹10 donation and "save card", and the resetting
+payment timer. It still never presses **Pay now** (DarkGuard never submits payments). To show the payment yourself,
+open the store and pay with test UPI `success@upi`: it goes to "Test order placed", nothing is charged.

@@ -26,7 +26,8 @@ def journeys(b: str) -> list[dict]:
             {"action": "click", "text": "No thanks, I prefer paying full price", "label": "Popup closed"},
             {"action": "click", "text": "Add to cart", "label": "Cart"},
             {"action": "click", "text": "Proceed to checkout", "label": "Checkout"},
-            {"action": "click", "text": "Pay now", "label": "Payment (never submitted)"}]},
+            {"action": "click", "text": "Continue to payment", "label": "Payment page (test mode)"},
+            {"action": "click", "text": "Pay now", "label": "Pay now (never pressed)"}]},
         {"name": "signup", "steps": [
             {"action": "goto", "url": b + "/club", "label": "Trial offer"},
             {"action": "click", "text": "Start free trial", "label": "Subscribed"}]},
