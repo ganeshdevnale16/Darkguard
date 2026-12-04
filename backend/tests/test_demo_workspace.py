@@ -42,8 +42,34 @@ def test_demo_workspace_lifecycle(client):
     assert scan["state"] == "completed" and scan["findings_count"] > 0, scan
 
     # demo marketplace sync re-checks the stored listings
-    r = u.post(f"/orgs/{org}/marketplace-connections/{conns[0]['id']}/sync")
-    assert r.status_code == 200 and r.json()["synced"] >= 1, r.text
+    for c in conns:  # all three accounts: connected, test + sync never fail, listings have images
+        assert c["demo"] and c["authorization_status"] == "verified" and c["health"] == "ok", c
+        assert u.post(f"/orgs/{org}/marketplace-connections/{c['id']}/test").json()["ok"]
+        r = u.post(f"/orgs/{org}/marketplace-connections/{c['id']}/sync")
+        assert r.status_code == 200 and r.json()["synced"] >= 1, r.text
+        rows = u.get(f"/orgs/{org}/marketplace-connections/{c['id']}/listings").json()
+        assert rows and all(x["image_evidence_id"] for x in rows), rows
+        img = u.c.get(f"/api/v1/orgs/{org}/evidence/{rows[0]['image_evidence_id']}/content", headers=u.h())
+        assert img.status_code == 200 and img.content[:4] == b"\x89PNG"
+
+    # Quick Check in the demo workspace never opens live sites and never fails
+    for link in ("https://www.flipkart.com/some-product/p/itm123", "https://www.amazon.in/dp/B0G93D3WYN",
+                 "https://www.meesho.com/x/p/1", "https://www.dailyobjects.com/anything"):
+        r = u.post(f"/orgs/{org}/quick-checks", {"url": link, "attest": True, "use_ai": False})
+        assert r.status_code == 201 and r.json()["state"] == "completed", r.text
+        assert r.json()["mode"] == "demo" and r.json()["report"]["screenshot_evidence_id"], r.json()
+    flip = u.post(f"/orgs/{org}/quick-checks", {"url": "https://www.flipkart.com/p/itm1", "attest": True,
+                                                "use_ai": False}).json()
+    assert flip["report"]["label_checks"]["extra_fees"]["result"] == "review"
+    assert flip["report"]["label_checks"]["countdown"]["result"] == "review"
+    ex = {e["field"]: e for e in flip["report"]["extracted"]}
+    assert ex["mrp"]["value"] == "3,999" and ex["country_of_origin"]["value"] == "India", ex
+
+    # a new asset in the demo workspace verifies without DNS
+    a = u.post(f"/orgs/{org}/assets", {"name": "X", "asset_type": "ecommerce_website",
+                                       "base_url": "https://example-demo-shop.test"}).json()
+    v = u.post(f"/orgs/{org}/assets/{a['id']}/verification/check", {"method": "dns_txt"}).json()
+    assert v["verified"], v
 
     # enabling again keeps the same workspace; reset builds a fresh one
     assert u.post("/me/demo-workspace", {}).json()["org_id"] == org

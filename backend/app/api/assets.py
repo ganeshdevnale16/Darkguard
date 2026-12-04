@@ -15,7 +15,7 @@ from app.core import audit
 from app.core.crypto import encrypt_json
 from app.core.security import new_opaque_token
 from app.evidence import storage
-from app.models import AssetAuthorization, DigitalAsset
+from app.models import AssetAuthorization, DigitalAsset, Organization
 from app.scanner.ssrf import BlockedTarget, check_url, normalise_host
 from app.services import plans
 
@@ -218,7 +218,12 @@ def verify_asset(asset_id: uuid.UUID, body: VerifyIn, ctx: OrgContext = Depends(
         raise HTTPException(422, "method must be dns_txt, meta_tag or well_known_file")
     if a.asset_type not in WEB_TYPES:
         raise HTTPException(422, "app assets are authorised by letter upload")
-    ok, detail = _check(a, body.method)
+    org = db.get(Organization, ctx.org_id)
+    if org is not None and org.is_demo:
+        # Demo workspaces never browse live sites (scans replay recorded pages), so nothing real is unlocked here.
+        ok, detail = True, "demo workspace: treated as verified; scans use recorded sample pages, not the live site"
+    else:
+        ok, detail = _check(a, body.method)
     now = datetime.now(UTC)
     db.add(AssetAuthorization(org_id=ctx.org_id, asset_id=a.id, method=body.method, result="verified" if ok else "failed",
                               detail=detail[:1000], verified_by=ctx.user_id,

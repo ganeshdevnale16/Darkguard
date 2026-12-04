@@ -101,7 +101,7 @@ export function QuickChecks() {
     setProduct((p) => ({ ...p, ...vals }));
     setFilled(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.source])));
   }, "Details filled in from the page text. Check them and change anything that is wrong.");
-  const marketplace = BLOCKING.test(hostOf(url));
+  const marketplace = BLOCKING.test(hostOf(url)) && !org?.is_demo;  // demo workspace: sample pages, any link works
   useEffect(() => { if (marketplace && !touchedMode) setMode("pasted"); }, [marketplace, touchedMode]);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -230,7 +230,7 @@ export function QuickCheckDetail() {
       actions={<Link className="btn-ghost" to="/quick-check">New check</Link>}>
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <Badge value={c.state} /> <span>Checked {fmtDate(c.finished_at ?? c.created_at)}</span>
-        <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{c.mode === "pasted" ? "page text and screenshot supplied by the user" : c.mode === "extension" ? "sent from the user's browser (extension)" : "page opened by DarkGuard"}</span>
+        <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{c.mode === "pasted" ? "page text and screenshot supplied by the user" : c.mode === "extension" ? "sent from the user's browser (extension)" : c.mode === "demo" ? "demo workspace: sample page (DEMO DATA), live site not opened" : "page opened by DarkGuard"}</span>
         {r.title && <span className="text-slate-500">Page title: {r.title}</span>}
       </div>
       {running && (
@@ -323,7 +323,7 @@ export function QuickCheckDetail() {
         )}
       </div>
       <div className="card text-sm">
-        <h2 className="mb-2 font-semibold text-navy">{c.mode !== "browser" ? "Screenshot (uploaded as evidence)" : "Screenshot (evidence)"}</h2>
+        <h2 className="mb-2 font-semibold text-navy">{c.mode === "demo" ? "Screenshot (sample page, DEMO DATA)" : c.mode !== "browser" ? "Screenshot (uploaded as evidence)" : "Screenshot (evidence)"}</h2>
         {shot ? <img src={shot} alt="Captured product page" className="max-h-[48rem] rounded border border-slate-200" /> : <p className="text-slate-500">{shotId ? "Loading…" : "No screenshot."}</p>}
         <p className="mt-2 text-xs text-slate-500">{c.mode !== "browser" ? "The page text, the screenshot and this report" : "Screenshot, page HTML and this report"} are stored as SHA-256 hashed evidence (see Evidence).</p>
         {!!c.notes?.length && <ul className="mt-2 list-disc pl-5 text-xs text-slate-500">{c.notes.map((n: string, i: number) => <li key={i}>{n}</li>)}</ul>}

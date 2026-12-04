@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { del, download, get, patch, post, qs } from "../api";
+import { useEffect, useState } from "react";
+import { blobUrl, del, download, get, patch, post, qs } from "../api";
 import { useAuth } from "../auth";
 import { Badge, Empty, ErrorBox, Field, Loading, Page, Success, Table, fmtDate, short, useAction, useLoad } from "../components/ui";
 import { CreateOrg } from "./AuthPages";
@@ -189,6 +189,26 @@ function ApiKeys() {
   );
 }
 
+function ListingRow({ l, orgId }: { l: any; orgId: string }) {
+  const [img, setImg] = useState<string | null>(null);
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    if (l.image_evidence_id) blobUrl(`/orgs/${orgId}/evidence/${l.image_evidence_id}/content`).then(setImg).catch(() => setImg(null));
+  }, [l.image_evidence_id, orgId]);
+  return (
+    <div className="flex gap-3 border-b border-slate-100 py-2">
+      {img ? <img src={img} alt={`Listing ${l.external_id}`} onClick={() => setBig(!big)}
+        className={`${big ? "w-full max-w-3xl" : "h-20 w-32"} cursor-zoom-in rounded border border-slate-200 object-cover object-left-top`} /> : null}
+      <div className={big ? "hidden" : ""}>
+        <p className="font-medium">{l.title}</p>
+        <p>₹{l.price ?? "—"} {l.mrp ? <span className="text-slate-500">(MRP ₹{l.mrp})</span> : null} · <span className="text-xs text-slate-500">{l.controlled_by}-controlled · {l.external_id}</span></p>
+        {l.description && <p className="text-xs text-slate-600">{l.description}</p>}
+        {l.details && <p className="text-xs text-slate-500">{Object.entries(l.details).map(([k, v]) => `${k}: ${v}`).join(" · ")}</p>}
+      </div>
+    </div>
+  );
+}
+
 export function Marketplaces() {
   const { org, can } = useAuth();
   const catalog = useLoad(() => get("/marketplaces"), []);
@@ -222,12 +242,12 @@ export function Marketplaces() {
         <Table head={["Name", "Marketplace", "Method", "Authorisation", "Health", "Last sync", "API calls", ""]}>
           {list.data.map((c: any) => (
             <tr key={c.id}>
-              <td className="td">{c.display_name}</td><td className="td">{c.label}</td><td className="td text-xs">{c.integration_method.replace(/_/g, " ")}</td>
+              <td className="td">{c.display_name}{c.demo && <span className="ml-1 rounded bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-800">DEMO</span>}</td><td className="td">{c.label}</td><td className="td text-xs">{c.integration_method.replace(/_/g, " ")}</td>
               <td className="td"><Badge value={c.authorization_status} /></td><td className="td"><Badge value={c.health} /> <span className="text-xs text-red-700">{c.last_error}</span></td>
               <td className="td">{fmtDate(c.last_sync_at)}</td><td className="td">{c.api_calls}</td>
               <td className="td space-x-1 whitespace-nowrap">
                 <button className="btn-ghost" onClick={() => act(() => post(`/orgs/${org!.id}/marketplace-connections/${c.id}/test`), "Connection tested.")}>Test</button>
-                {c.integration_method === "official_api" && <button className="btn" disabled={c.authorization_status !== "verified"} onClick={() => act(async () => { const r = await post(`/orgs/${org!.id}/marketplace-connections/${c.id}/sync`); if (r.error) throw new Error(r.error); }, "Synced listings and checked them.")}>Sync</button>}
+                {(c.integration_method === "official_api" || c.demo) && <button className="btn" disabled={c.authorization_status !== "verified"} onClick={() => act(async () => { const r = await post(`/orgs/${org!.id}/marketplace-connections/${c.id}/sync`); if (r.error) throw new Error(r.error); }, "Synced listings and checked them.")}>Sync</button>}
                 <button className="btn-ghost" onClick={() => a.run(async () => setListings({ id: c.id, rows: await get(`/orgs/${org!.id}/marketplace-connections/${c.id}/listings`) }))}>Listings</button>
               </td>
             </tr>
@@ -236,7 +256,7 @@ export function Marketplaces() {
       )}
       {listings && (
         <div className="card text-sm"><h2 className="mb-2 font-semibold text-navy">Listings ({listings.rows.length})</h2>
-          {listings.rows.map((l) => <p key={l.id} className="border-b border-slate-100 py-1">{l.title} · ₹{l.price ?? "—"} {l.mrp ? `(MRP ₹${l.mrp})` : ""} · <span className="text-xs text-slate-500">{l.controlled_by}-controlled</span></p>)}
+          {listings.rows.map((l) => <ListingRow key={l.id} l={l} orgId={org!.id} />)}
         </div>
       )}
     </Page>

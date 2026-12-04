@@ -83,3 +83,16 @@ Switch the organization picker to **★ DeskNest Retail (Demo)**. A gold banner 
 - Findings are *potential* dark patterns that need human review, not legal determinations.
 - Only verified, authorised assets are scanned. There's no CAPTCHA bypass, and payments are never submitted.
 - DeskNest is fictional and built for this demo; the store says so on every page.
+
+## Demo workspace: marketplaces and Quick Check never fail
+
+In the demo workspace (Settings → Demo mode):
+
+- **Marketplace Monitor** shows Amazon India, Flipkart and Meesho seller accounts, all connected. **Test** and
+  **Sync** always succeed and re-check the sample listings; **Listings** shows each listing with its image (click to
+  enlarge). Findings (false urgency, extra fees) appear in Findings with the image as evidence.
+- **Quick Check** with any link: Amazon / Flipkart / Meesho links use the matching sample listing, any other link the
+  recorded DeskNest product page. The live site is never opened, so it cannot be blocked or time out. Results are
+  labelled "demo workspace: sample page (DEMO DATA)".
+- Workspaces created before this update: press **Sync** on each account once (adds the images), or use
+  Settings → Demo mode → **Reset demo data**.

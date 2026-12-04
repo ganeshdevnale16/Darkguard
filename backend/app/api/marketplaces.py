@@ -39,6 +39,7 @@ def conn_out(c: MarketplaceConnection) -> dict:
                                       "api_calls", "retention_days", "created_at")}
     out["has_credentials"] = bool(decrypt_json(c.credentials_enc))
     out["label"] = CONNECTORS[c.marketplace].label
+    out["demo"] = bool((c.settings or {}).get("demo"))
     return out
 
 
@@ -116,6 +117,10 @@ def delete_connection(cid: uuid.UUID, ctx: OrgContext = Depends(require("marketp
 @router.post("/orgs/{org_id}/marketplace-connections/{cid}/test")
 def test_connection(cid: uuid.UUID, ctx: OrgContext = Depends(require("marketplace.connect")), db: Session = Depends(get_db)):
     c = _conn(db, ctx, cid)
+    if (c.settings or {}).get("demo"):
+        c.health, c.last_error, c.authorization_status = "ok", None, "verified"
+        return {"ok": True, "message": f"Connected to {c.display_name} (demo account with sample listings)",
+                "connection": conn_out(c)}
     try:
         conn = connector_for(c)
         msg = conn.test()
@@ -133,7 +138,9 @@ def test_connection(cid: uuid.UUID, ctx: OrgContext = Depends(require("marketpla
 @router.post("/orgs/{org_id}/marketplace-connections/{cid}/sync")
 def sync(cid: uuid.UUID, ctx: OrgContext = Depends(require("scan.start")), db: Session = Depends(get_db)):
     c = _conn(db, ctx, cid)
-    if c.authorization_status != "verified":
+    if (c.settings or {}).get("demo"):
+        c.authorization_status = "verified"
+    elif c.authorization_status != "verified":
         raise HTTPException(409, "test the connection successfully before syncing")
     db.commit()
     return sync_connection(ctx.org_id, c.id, ctx.audit)
@@ -145,4 +152,6 @@ def listings(cid: uuid.UUID, ctx: OrgContext = Depends(require("finding.view")),
     rows = db.scalars(select(MarketplaceListing).where(MarketplaceListing.connection_id == cid)
                       .order_by(MarketplaceListing.updated_at.desc()).limit(500))
     return [{"id": str(r.id), "external_id": r.external_id, "title": r.title, "price": r.price, "mrp": r.mrp,
-             "url": r.url, "controlled_by": r.controlled_by, "updated_at": r.updated_at} for r in rows]
+             "url": r.url, "controlled_by": r.controlled_by, "updated_at": r.updated_at, "description": r.description,
+             "image_evidence_id": (r.raw or {}).get("image_evidence_id"), "details": (r.raw or {}).get("details"),
+             "demo": bool((r.raw or {}).get("demo"))} for r in rows]

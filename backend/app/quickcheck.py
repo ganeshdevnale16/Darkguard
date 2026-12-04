@@ -22,7 +22,7 @@ from app.checklists.auto import run as run_label_checks
 from app.core.config import get_settings
 from app.detection.pipeline import detect, persist
 from app.evidence import storage
-from app.models import DigitalAsset, ScanJob
+from app.models import DigitalAsset, Organization, ScanJob
 from app.rulepacks import load_pack
 from app.scanner.browser import JourneyRunner
 from app.scanner.ssrf import check_url, normalise_host
@@ -58,6 +58,7 @@ FEE_RE = re.compile(r"\+\s*(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d+)?\s*[^.\n₹]{0,40
                     r"(?:₹|rs\.?|inr)\s*[\d,]+\s+(?:extra|additional)\s+charges?\b|"
                     r"\b(?:a|extra|additional|delivery|shipping|cod|handling)\s+charges?\s+of\s+(?:₹|rs\.?|inr)\s*[\d,]+", re.I)
 COUNTDOWN_RE = re.compile(r"\b(?:ends?|starts?|expires?|left|closes?)\s+in\s*:?\s*\d{1,3}\s*(?:h|hrs?|hours?|m|mins?|minutes?|d|days?)\b"
+                          r"|\b(?:ends?|starts?|expires?|closes?)\s+in\s*:?\s*\d{1,2}:\d{2}(?::\d{2})?"
                           r"|\b\d{1,2}\s*(?:hrs?|h)\s*[:\s]\s*\d{1,2}\s*(?:mins?|m)\s*[:\s]\s*\d{1,2}\s*(?:secs?|s)\b", re.I)
 
 
@@ -406,6 +407,8 @@ def run_quick_check(db: Session, org_id, user_id, url: str, product: dict, use_a
     if not re.match(r"^https?://", url, re.I):
         raise QuickCheckRefused("enter a full link starting with https://")
     url = clean_url(url)
+    if (org := db.get(Organization, org_id)) is not None and org.is_demo:
+        return run_demo_check(db, org_id, user_id, url, product, use_ai)
     host = normalise_host(url)
     check_url(url, [host])
     asset = _asset_for(db, org_id, url, user_id)
@@ -490,6 +493,24 @@ def _browse_and_finish(db, scan, asset, url, host, product, use_ai, notes):
 SHOT_TYPES = {b"\x89PNG": "image/png", b"\xff\xd8\xff": "image/jpeg", b"RIFF": "image/webp", b"%PDF": "application/pdf"}
 
 
+def run_demo_check(db: Session, org_id, user_id, url: str, product: dict, use_ai: bool = True) -> ScanJob:
+    """Demo workspace: never opens the live site. Marketplace links use the matching sample listing, every other
+    link the recorded DeskNest product page, and the normal checks run on that sample page."""
+    from app.demo import fixture
+    from app.demo import listings as demo_listings
+
+    item = demo_listings.for_url(url)
+    if item:
+        text, title = demo_listings.page_text(item), item[2]
+        shot = demo_listings.image_path(item[1]).read_bytes()
+    else:
+        cap = fixture.product_page()
+        text, title = cap["data"].get("text", ""), cap["data"].get("title")
+        shot = (fixture.DIR / f"{cap['index']:02d}.png").read_bytes()
+    return run_pasted_check(db, org_id, user_id, url, product, text, screenshot=shot, use_ai=use_ai, title=title,
+                            via="demo")
+
+
 def run_pasted_check(db: Session, org_id, user_id, url: str, product: dict, page_text: str,
                      screenshot: bytes | None = None, use_ai: bool = True, title: str | None = None,
                      via: str = "pasted") -> ScanJob:
@@ -508,8 +529,9 @@ def run_pasted_check(db: Session, org_id, user_id, url: str, product: dict, page
             raise QuickCheckRefused("the screenshot must be a PNG, JPEG, WebP image or a PDF")
     asset = _asset_for(db, org_id, url, user_id)
     scan = _new_scan(db, org_id, asset, user_id, url, product, use_ai, via)
-    how = ("sent by the DarkGuard browser extension from the user's own browser" if via == "extension"
-           else "copied by the user from their own browser")
+    how = {"extension": "sent by the DarkGuard browser extension from the user's own browser",
+           "demo": "demo workspace: sample page (DEMO DATA), the live site was not opened"}.get(
+        via, "copied by the user from their own browser")
     meta = {"supplied_by": str(user_id), "how": how}
     txt_ev = storage.store(db, org_id=org_id, scan_id=scan.id, evidence_type="extracted_text", source="manual_upload",
                            data=page_text.encode(), content_type="text/plain; charset=utf-8", url=url, meta=meta,

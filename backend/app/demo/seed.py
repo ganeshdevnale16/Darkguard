@@ -22,10 +22,10 @@ from app.core.db import set_context
 from app.core.notify import notify
 from app.core.security import hash_password, new_opaque_token
 from app.demo import fixture
+from app.demo import listings as demo_listings
 from app.detection.base import Capture
 from app.detection.pipeline import detect, persist
 from app.evidence import storage
-from app.marketplaces.connectors import Listing
 from app.marketplaces.service import check_listings
 from app.models import (
     ChecklistItem,
@@ -55,26 +55,6 @@ TEAM = [
     ("Neha Iyer", "legal_reviewer"),
     ("Rahul Verma", "remediation_owner"),
 ]
-
-LISTINGS = {
-    "amazon_in": ("Amazon India seller account (demo data)", "official_api", [
-        ("B0DESK0001", "DeskNest ErgoLift Aluminium Laptop Stand, Adjustable Height, 10-17 inch", 1499, 2999,
-         "Hurry! Only 2 left in stock. Deal ends tonight, order now before it's gone. Anodised aluminium, foldable."),
-        ("B0DESK0002", "DeskNest 7-in-1 USB-C Docking Hub with 4K HDMI and 100W PD", 2799, 4499,
-         "Seven ports: 4K HDMI, 3 x USB-A, SD, microSD, 100 W power delivery. 1-year warranty."),
-    ]),
-    "flipkart": ("Flipkart seller account (demo data)", "official_api", [
-        ("DNSTAND02", "DeskNest DualView Monitor and Laptop Riser", 2299, 3999,
-         "Selling fast! 48 people bought this in the last hour. Offer ends in 00:09:59."),
-        ("DNSLEEVE1", "DeskNest ShieldPro 15.6 inch Laptop Sleeve", 899, 1499,
-         "Water-resistant neoprene sleeve with accessory pocket."),
-    ]),
-    "meesho": ("Meesho supplier listings (demo data, manual evidence)", "manual_evidence", [
-        ("MSH-77812", "DeskNest Foldable Laptop Stand (Supplier pack)", 749, 1299,
-         "Limited stock! Only 3 left. Price going up tomorrow."),
-    ]),
-}
-
 
 def _ago(days: float, hours: float = 0) -> datetime:
     return datetime.now(UTC) - timedelta(days=days, hours=hours)
@@ -244,19 +224,19 @@ def seed_demo_workspace(db: Session, user: User, ctx: audit.AuditContext) -> Org
             f.legal_assessed_by, f.verified_by, f.verified_at = legal, legal, f.created_at + timedelta(days=2)
 
     # --- marketplace seller accounts with sample listings
-    for market, (label, method, items) in LISTINGS.items():
+    for market, (label, _short, method) in demo_listings.MARKETS.items():
         conn = MarketplaceConnection(org_id=oid, marketplace=market, display_name=label, integration_method=method,
                                      settings={"demo": True}, permission_scopes=["listings:read"],
                                      authorization_status="verified", health="ok", last_sync_at=_ago(1),
-                                     api_calls=0 if method != "official_api" else 12, created_at=_ago(20))
+                                     api_calls=12, created_at=_ago(20))
         db.add(conn)
         db.flush()
-        objs = []
-        for ext, title, price, mrp, desc in items:
-            url = f"{market}://listing/{ext}"
-            db.add(MarketplaceListing(org_id=oid, connection_id=conn.id, external_id=ext, title=title, description=desc,
-                                      price=price, mrp=mrp, url=url, raw={"demo": True, "brand": "DeskNest"}))
-            objs.append(Listing(ext, title, desc, price, mrp, url, "seller", {"demo": True}))
+        objs = demo_listings.as_listings(market)
+        for it in objs:
+            db.add(MarketplaceListing(org_id=oid, connection_id=conn.id, external_id=it.external_id, title=it.title,
+                                      description=it.description, price=it.price, mrp=it.mrp, url=it.url,
+                                      raw=it.raw))
+        db.flush()
         check_listings(db, conn, objs, use_ai=False)
 
     # --- product compliance checklist for the laptop stand

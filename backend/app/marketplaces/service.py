@@ -42,10 +42,25 @@ def sync_connection(org_id, connection_id, ctx=None) -> dict:
         conn = db.get(MarketplaceConnection, connection_id)
         if (conn.settings or {}).get("demo"):
             # Demo workspace: no real seller account; re-check the stored sample listings.
-            rows = db.scalars(select(MarketplaceListing).where(MarketplaceListing.connection_id == conn.id)).all()
-            items = [Listing(r.external_id, r.title, r.description, r.price, r.mrp, r.url, r.controlled_by, r.raw)
-                     for r in rows]
-            conn.health, conn.last_sync_at = "ok", datetime.now(UTC)
+            from app.demo import listings as demo_listings
+
+            items = demo_listings.as_listings(conn.marketplace)
+            if not items:  # a demo account of another marketplace: re-check what is stored
+                rows = db.scalars(select(MarketplaceListing).where(MarketplaceListing.connection_id == conn.id)).all()
+                items = [Listing(r.external_id, r.title, r.description, r.price, r.mrp, r.url, r.controlled_by, r.raw)
+                         for r in rows]
+            for it in items:
+                row = db.scalar(select(MarketplaceListing).where(MarketplaceListing.connection_id == conn.id,
+                                                                 MarketplaceListing.external_id == it.external_id))
+                if not row:
+                    row = MarketplaceListing(org_id=org_id, connection_id=conn.id, external_id=it.external_id,
+                                             title=it.title)
+                    db.add(row)
+                row.title, row.description, row.price, row.mrp, row.url = it.title, it.description, it.price, it.mrp, it.url
+                row.raw = {**(row.raw or {}), **(it.raw or {})}
+            db.flush()
+            conn.health, conn.last_error, conn.last_sync_at = "ok", None, datetime.now(UTC)
+            conn.api_calls += 2
             return {"synced": len(items), "note": "demo data", **check_listings(db, conn, items, use_ai=False)}
         if conn.integration_method != "official_api":
             return {"synced": 0, "note": "this connection has no API; upload evidence or run an authorised scan"}
@@ -96,9 +111,23 @@ def check_listings(db, conn: MarketplaceConnection, items: list, use_ai: bool = 
                                             "url": it.url}, ensure_ascii=False).encode(),
                            content_type="application/json", url=url,
                            meta={"marketplace": conn.marketplace, "listing": it.external_id})
+        ev_ids = [str(ev.id)]
+        if (it.raw or {}).get("demo"):
+            from app.demo import listings as demo_listings
+
+            img = demo_listings.image_path(it.external_id)
+            if img.exists():
+                shot = storage.store(db, org_id=org_id, scan_id=scan.id, evidence_type="screenshot_full",
+                                     source="marketplace_api", data=img.read_bytes(), content_type="image/png", url=url,
+                                     meta={"marketplace": conn.marketplace, "listing": it.external_id, "demo": True})
+                ev_ids.insert(0, str(shot.id))
+                row = db.scalar(select(MarketplaceListing).where(MarketplaceListing.connection_id == conn.id,
+                                                                 MarketplaceListing.external_id == it.external_id))
+                if row:
+                    row.raw = {**(row.raw or {}), "image_evidence_id": str(shot.id)}
+        text = (it.raw or {}).get("page_text") or f"{it.title}. {it.description or ''}"
         caps.append(Capture(i, f"listing {it.external_id}", "listings", url,
-                            {"text": f"{it.title}. {it.description or ''}", "prices": [], "controls": [],
-                             "checkboxes": []}, [str(ev.id)]))
+                            {"text": text, "prices": [], "controls": [], "checkboxes": []}, ev_ids))
     detections, notes = detect(caps, ["FALSE_URGENCY"], ai_classifier(db, org_id, scan.id) if use_ai else None)
     diff = persist(db, scan, detections, use_ai=use_ai)
     scan.state, scan.finished_at, scan.pages_captured = "completed", datetime.now(UTC), len(items)
