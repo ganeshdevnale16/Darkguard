@@ -1,0 +1,360 @@
+{
+  "pack": "IN-PRODUCT-COMPLIANCE",
+  "version": "2026.1-draft",
+  "status": "DRAFT",
+  "status_note": "Built from the customer's compliance review table. 'reference_submitted' is kept verbatim. 'reference_suggested' is DarkGuard's reading of where the requirement sits in current law and is NOT legal advice; every reference must be verified by qualified counsel before reliance.",
+  "frameworks": {
+    "LEGAL_METROLOGY": "Legal Metrology (Packaged Commodities) Rules, 2011",
+    "FSSAI": "Food Safety and Standards (FSSAI)",
+    "CONSUMER_PROTECTION": "Consumer Protection Act 2019 and E-Commerce Rules 2020",
+    "COSMETICS": "Drugs and Cosmetics Act 1940 and Cosmetics Rules 2020"
+  },
+  "product_types": {
+    "all": "Every product sold to consumers",
+    "packaged": "Pre-packaged commodities",
+    "food": "Food products (FSSAI)",
+    "cosmetic": "Cosmetics"
+  },
+  "checkpoints": [
+    {
+      "id": "LM-01",
+      "framework": "LEGAL_METROLOGY",
+      "pillar": "Legal Metrology (Packaged Commodities) Rules, 2011",
+      "section": "Packaging & Labelling",
+      "requirement": "MRP printed correctly",
+      "details": "MRP visible, legible, inclusive of all taxes; font size >= 1.0 mm; 'MRP' not abbreviated; printed on same side as price",
+      "evidence_required": "Printed product sample, photographic proof",
+      "reference_submitted": "Rule 24 - Mandatory declaration of Maximum Retail Price (MRP) on the pack.",
+      "reference_suggested": "LMPC Rules 2011, Rule 6 (declarations on every package, incl. retail sale price) and Rule 7 (principal display panel / letter size)",
+      "reference_note": "Retail sale price declarations sit in Rule 6; minimum letter sizes vary with pack size (Rule 7).",
+      "reference_verified": false,
+      "applies_to": [
+        "packaged"
+      ],
+      "auto_checks": [
+        "mrp_shown",
+        "incl_taxes"
+      ]
+    },
+    {
+      "id": "LM-02",
+      "framework": "LEGAL_METROLOGY",
+      "pillar": "Legal Metrology (Packaged Commodities) Rules, 2011",
+      "section": "Packaging & Labelling",
+      "requirement": "Net weight / volume declaration",
+      "details": "Net weight/volume declared on pack; matches actual weight/volume within permissible tolerance (+/-2 %)",
+      "evidence_required": "Weight measurement report, calibration certificate",
+      "reference_submitted": "Rule 25 - Requirement to declare net weight or volume and ensure it is within the permissible tolerance (+/-2%).",
+      "reference_suggested": "LMPC Rules 2011, Rule 6 (net quantity declaration) and Schedule II (maximum permissible errors)",
+      "reference_note": "Permissible errors are set per declared-quantity band in Schedule II, not a flat +/-2 %.",
+      "reference_verified": false,
+      "applies_to": [
+        "packaged"
+      ],
+      "auto_checks": [
+        "net_quantity_shown"
+      ]
+    },
+    {
+      "id": "LM-03",
+      "framework": "LEGAL_METROLOGY",
+      "pillar": "Legal Metrology (Packaged Commodities) Rules, 2011",
+      "section": "Registration & Licence",
+      "requirement": "Legal Metrology registration",
+      "details": "Form-L, Form-M or Form-I (as applicable) obtained from the State Department of Legal Metrology; registration number displayed on packaging",
+      "evidence_required": "Registration certificates, state-level approval letters",
+      "reference_submitted": "Rule 31 - Registration of packaged commodities with the State Department of Legal Metrology and display of the registration number on packaging.",
+      "reference_suggested": "LMPC Rules 2011, Rule 27 (registration of manufacturers, packers and importers)",
+      "reference_note": "Registration is required of the manufacturer/packer/importer rather than of each commodity.",
+      "reference_verified": false,
+      "applies_to": [
+        "packaged"
+      ],
+      "auto_checks": []
+    },
+    {
+      "id": "FS-01",
+      "framework": "FSSAI",
+      "pillar": "FSSAI (Food Safety and Standards Authority of India)",
+      "section": "Licensing",
+      "requirement": "Valid FSSAI licence",
+      "details": "Central or State licence (Form-A/B) active; covers all product categories & turnover level",
+      "evidence_required": "Current FSSAI licence copy",
+      "reference_submitted": "Section 10 of the Food Safety and Standards Act 2006 (licensing of food business operators).",
+      "reference_suggested": "FSS Act 2006, Section 31 (licensing and registration of food business); FSS (Licensing and Registration of Food Businesses) Regulations, 2011",
+      "reference_note": "Licensing is in Section 31 of the Act.",
+      "reference_verified": false,
+      "applies_to": [
+        "food"
+      ],
+      "auto_checks": [
+        "fssai_number_shown"
+      ]
+    },
+    {
+      "id": "FS-02",
+      "framework": "FSSAI",
+      "pillar": "FSSAI (Food Safety and Standards Authority of India)",
+      "section": "Ingredient & Nutrient Claims",
+      "requirement": "Approved claims",
+      "details": "All health, nutrient or 'high/low' claims approved via Form-C (or equivalent) before use",
+      "evidence_required": "Form-C approval letters, claim dossiers",
+      "reference_submitted": "Regulation 4 and 5, FSS (Advertising & Claims) Regulations, 2018",
+      "reference_suggested": "FSS (Advertising and Claims) Regulations, 2018 - general principles and nutrition/health claim criteria; prior approval route for claims not covered by the regulations",
+      "reference_note": "Confirm the approval form and which claims need prior approval.",
+      "reference_verified": false,
+      "applies_to": [
+        "food"
+      ],
+      "auto_checks": [
+        "claim_language"
+      ]
+    },
+    {
+      "id": "FS-03",
+      "framework": "FSSAI",
+      "pillar": "FSSAI (Food Safety and Standards Authority of India)",
+      "section": "Labelling",
+      "requirement": "Mandatory label fields",
+      "details": "Product Name, Net weight, Brand & Manufacturer details, Full ingredient list (descending order), Allergens, Nutritional info, Best-before/Use-by, FSSAI licence number, Manufacturing/Expiry dates",
+      "evidence_required": "Final printed label artwork, label mock-up files",
+      "reference_submitted": "Regulation 3.1.3 (Packaging & Labelling) of the Food Safety and Standards (Packaging and Labelling) Regulations 2011.",
+      "reference_suggested": "FSS (Labelling and Display) Regulations, 2020 (labelling provisions of the 2011 Packaging and Labelling Regulations were replaced)",
+      "reference_note": "Use the 2020 Labelling and Display Regulations for label content.",
+      "reference_verified": false,
+      "applies_to": [
+        "food"
+      ],
+      "auto_checks": [
+        "fssai_number_shown",
+        "ingredients_shown",
+        "manufacturer_details",
+        "net_quantity_shown"
+      ]
+    },
+    {
+      "id": "FS-04",
+      "framework": "FSSAI",
+      "pillar": "FSSAI (Food Safety and Standards Authority of India)",
+      "section": "Labelling",
+      "requirement": "Font & language requirements",
+      "details": "English & Hindi mandatory; font size >= 1.2 mm for Hindi/English; other languages optional",
+      "evidence_required": "Label print-proofs, typography check sheet",
+      "reference_submitted": "Regulation 3.2.2 (Labelling) - specifies font size and mandatory languages.",
+      "reference_suggested": "FSS (Labelling and Display) Regulations, 2020 - language and minimum font-size provisions",
+      "reference_note": "Check whether Hindi OR English (rather than both) is required, and the font-size table by display-panel area.",
+      "reference_verified": false,
+      "applies_to": [
+        "food"
+      ],
+      "auto_checks": []
+    },
+    {
+      "id": "CP-01",
+      "framework": "CONSUMER_PROTECTION",
+      "pillar": "Consumer Protection Act, 2019",
+      "section": "E-Commerce Transparency",
+      "requirement": "Pricing disclosure",
+      "details": "All prices inclusive of taxes displayed clearly; no hidden charges; price variance between website & marketplace justified",
+      "evidence_required": "Pricing sheets, website screenshots",
+      "reference_submitted": "Section 2(1)(r) - 'price transparency' and Rule 3 of the Central Consumer Protection Authority (CCPA) Guidelines 2020 (pricing disclosure).",
+      "reference_suggested": "Consumer Protection (E-Commerce) Rules, 2020 (price and charge disclosures); LMPC Rules 2011 (retail sale price, incl. e-commerce display); CCPA Dark Patterns Guidelines 2023 (drip pricing)",
+      "reference_note": "Section 2(1)(r) is a 1986-Act numbering; the 2019 Act defines unfair trade practice in Section 2(47).",
+      "reference_verified": false,
+      "applies_to": [
+        "all"
+      ],
+      "auto_checks": [
+        "incl_taxes",
+        "dark_pattern_findings"
+      ]
+    },
+    {
+      "id": "CP-02",
+      "framework": "CONSUMER_PROTECTION",
+      "pillar": "Consumer Protection Act, 2019",
+      "section": "Return & Refund Policy",
+      "requirement": "Compliance with CP Act Schedule I",
+      "details": "Return window (typically 7-10 days) clearly stated; refund process described; no unreasonable charges",
+      "evidence_required": "Website T&C, Returns policy page",
+      "reference_submitted": "Section 23 - provides for a 'right to return' and refund within a reasonable period (generally 7-10 days for consumer goods).",
+      "reference_suggested": "Consumer Protection (E-Commerce) Rules, 2020 (disclosure of return, refund, exchange, warranty and cancellation policies)",
+      "reference_note": "The 2019 Act does not fix a return window; the obligation is clear disclosure and fair terms.",
+      "reference_verified": false,
+      "applies_to": [
+        "all"
+      ],
+      "auto_checks": [
+        "return_policy"
+      ]
+    },
+    {
+      "id": "CP-03",
+      "framework": "CONSUMER_PROTECTION",
+      "pillar": "Consumer Protection Act, 2019",
+      "section": "Unfair Trade Practices",
+      "requirement": "Advertising substantiation",
+      "details": "All claims (price, benefit, composition) backed by evidence; no bait-and-switch",
+      "evidence_required": "Advertising copy, claim backing documents",
+      "reference_submitted": "Section 2(1)(g) - defines 'unfair trade practice'; Schedule I, Clause 13 - prohibition of misleading advertisements and deceptive UI Designs",
+      "reference_suggested": "Consumer Protection Act 2019, Section 2(28) (misleading advertisement), Section 2(47) (unfair trade practice), Section 21; CCPA Guidelines for Prevention of Misleading Advertisements, 2022",
+      "reference_note": "Section 2(1)(g) and Schedule I Clause 13 do not match the 2019 Act's numbering.",
+      "reference_verified": false,
+      "applies_to": [
+        "all"
+      ],
+      "auto_checks": [
+        "claim_language"
+      ]
+    },
+    {
+      "id": "CP-04",
+      "framework": "CONSUMER_PROTECTION",
+      "pillar": "Consumer Protection Act, 2019",
+      "section": "Unfair Trade Practices",
+      "requirement": "Dark-pattern UI practices",
+      "details": "Avoid UI/UX designs that mislead users into unintended actions (e.g., hidden opt-outs, pre-checked subscriptions, confusing checkout flows). Ensure clear, affirmative consent for any subscription or data collection",
+      "evidence_required": "UX audit report, screen-recordings, UI design guidelines",
+      "reference_submitted": "Section 2(1)(g) - defines 'unfair trade practice'; Schedule I, Clause 13 - prohibition of misleading advertisements and deceptive UI Designs",
+      "reference_suggested": "Consumer Protection Act 2019, Section 2(47); CCPA Guidelines for Prevention and Regulation of Dark Patterns, 2023",
+      "reference_note": "DarkGuard's dark-pattern scans provide the UX audit evidence for this row.",
+      "reference_verified": false,
+      "applies_to": [
+        "all"
+      ],
+      "auto_checks": [
+        "dark_pattern_findings"
+      ]
+    },
+    {
+      "id": "CP-05",
+      "framework": "CONSUMER_PROTECTION",
+      "pillar": "Consumer Protection Act, 2019",
+      "section": "Information disclosure",
+      "requirement": "Manufacturer/importer details",
+      "details": "Name, address, contact number/email printed on packaging & website; date of manufacture/expiry where applicable",
+      "evidence_required": "Label copy, website product page",
+      "reference_submitted": "Consumer Protection (E-commerce) Rules, 2020 - Rule 5(3)(b)",
+      "reference_suggested": "Consumer Protection (E-Commerce) Rules, 2020 (seller and product information, incl. country of origin); LMPC Rules 2011, Rule 6 (name and address, consumer care details)",
+      "reference_note": "Confirm the exact rule/sub-rule numbers for marketplace vs. inventory e-commerce entities and sellers.",
+      "reference_verified": false,
+      "applies_to": [
+        "all"
+      ],
+      "auto_checks": [
+        "manufacturer_details",
+        "country_of_origin"
+      ]
+    },
+    {
+      "id": "COS-01",
+      "framework": "COSMETICS",
+      "pillar": "Labelling & Declarations",
+      "section": "Rule 96, Drugs & Cosmetics Rules, 1945",
+      "requirement": "Mandatory declarations on label",
+      "details": "Product name, manufacturer/packer details, batch number, licence number, net content, MRP, date of manufacture/expiry, directions for use, caution statements",
+      "evidence_required": "Product label / packaging screenshots",
+      "reference_submitted": "Rule 96 (Labelling of Drugs & Cosmetics)",
+      "reference_suggested": "Cosmetics Rules, 2020 - labelling provisions (cosmetics moved out of the Drugs and Cosmetics Rules 1945; Rule 96 concerns drugs)",
+      "reference_note": "Use the Cosmetics Rules 2020 labelling rule.",
+      "reference_verified": false,
+      "applies_to": [
+        "cosmetic"
+      ],
+      "auto_checks": [
+        "manufacturer_details",
+        "net_quantity_shown",
+        "mrp_shown"
+      ]
+    },
+    {
+      "id": "COS-02",
+      "framework": "COSMETICS",
+      "pillar": "Prohibition of Misleading Claims",
+      "section": "Sec. 17 & 17A",
+      "requirement": "No misbranded or spurious claims",
+      "details": "Ensure no false, exaggerated, or misleading claims (e.g., 'cures all skin problems', '100% safe' without substantiation)",
+      "evidence_required": "Product listing, website content",
+      "reference_submitted": "Section 17 (Misbranded Drugs & Cosmetics), Section 17A (Spurious Cosmetics)",
+      "reference_suggested": "Drugs and Cosmetics Act 1940, Sections 17C (misbranded cosmetics), 17D (adulterated cosmetics), 17E (spurious cosmetics)",
+      "reference_note": "Sections 17 and 17A concern drugs; the cosmetic equivalents are 17C to 17E.",
+      "reference_verified": false,
+      "applies_to": [
+        "cosmetic"
+      ],
+      "auto_checks": [
+        "claim_language"
+      ]
+    },
+    {
+      "id": "COS-03",
+      "framework": "COSMETICS",
+      "pillar": "Ingredients Compliance",
+      "section": "Rule 134, Schedule Q",
+      "requirement": "Ban on prohibited substances",
+      "details": "Verify absence of restricted/prohibited ingredients (lead, mercury above limits, coal tar dyes not permitted, etc.)",
+      "evidence_required": "Ingredient list / formulation file",
+      "reference_submitted": "Rule 134, Schedule Q",
+      "reference_suggested": "Cosmetics Rules, 2020 - prohibited/restricted ingredients and applicable BIS standards (replacing Rule 134 / Schedule Q of the 1945 Rules)",
+      "reference_note": "Identify the current Cosmetics Rules 2020 provision and BIS standard per product category.",
+      "reference_verified": false,
+      "applies_to": [
+        "cosmetic"
+      ],
+      "auto_checks": [
+        "ingredients_shown"
+      ]
+    },
+    {
+      "id": "COS-04",
+      "framework": "COSMETICS",
+      "pillar": "Safety & Testing",
+      "section": "Rule 150-A",
+      "requirement": "Safety assurance",
+      "details": "Cosmetic must be safe for use; no banned ingredients; supported by safety/toxicity test reports",
+      "evidence_required": "Test reports, product dossier",
+      "reference_submitted": "Rule 150-A",
+      "reference_suggested": "Cosmetics Rules, 2020 - safety and testing provisions (incl. the prohibition on animal testing)",
+      "reference_note": "Rule 150-A of the 1945 Rules was replaced for cosmetics; confirm the current rule.",
+      "reference_verified": false,
+      "applies_to": [
+        "cosmetic"
+      ],
+      "auto_checks": []
+    },
+    {
+      "id": "COS-05",
+      "framework": "COSMETICS",
+      "pillar": "Licensing (Manufacture / Import)",
+      "section": "Rule 138 & 140",
+      "requirement": "Valid licence required",
+      "details": "Cosmetics must be manufactured or imported under a valid CDSCO / State FDA licence",
+      "evidence_required": "Copy of valid manufacturing/import licence",
+      "reference_submitted": "Rule 138, Rule 140",
+      "reference_suggested": "Cosmetics Rules, 2020 - import registration certificate (CDSCO) and manufacturing licence (State Licensing Authority)",
+      "reference_note": "Confirm the current forms (e.g. import registration and manufacturing licence forms under the 2020 Rules).",
+      "reference_verified": false,
+      "applies_to": [
+        "cosmetic"
+      ],
+      "auto_checks": []
+    },
+    {
+      "id": "COS-06",
+      "framework": "COSMETICS",
+      "pillar": "Adverse Event Reporting",
+      "section": "Rule 158-B",
+      "requirement": "Reporting obligation",
+      "details": "Any serious adverse event related to cosmetic use must be reported to Licensing Authority; sample review of negative comments/escalations and customer complaints shall be undertaken",
+      "evidence_required": "Adverse event records, complaint log",
+      "reference_submitted": "Rule 158-B",
+      "reference_suggested": "Cosmetics Rules, 2020 - complaint / adverse event provisions (confirm the applicable rule)",
+      "reference_note": "Confirm whether a statutory reporting duty applies or this is an internal control.",
+      "reference_verified": false,
+      "applies_to": [
+        "cosmetic"
+      ],
+      "auto_checks": []
+    }
+  ]
+}

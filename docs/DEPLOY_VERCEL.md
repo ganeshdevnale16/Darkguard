@@ -1,4 +1,6 @@
-# Deploying DarkGuard AI (frontend on Vercel)
+# Deploying DarkGuard AI (detailed guide)
+
+> **Start with [DEPLOY_STEPS.md](DEPLOY_STEPS.md).** Since release 0.2, one Render service serves the website and the API, and the only database value you set is `DG_DATABASE_ADMIN_URL`: role URLs and the JWT secret are derived from `DG_SECRETS_KEY`. The manual role-URL steps below are still supported but no longer needed.
 
 DarkGuard has two parts, and only one of them can run on Vercel.
 

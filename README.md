@@ -24,6 +24,7 @@ The product blueprint is in [`docs/blueprint/`](docs/blueprint/DarkGuard-AI-Prod
 | Reports: Executive Summary, Assessment, Open Findings, Remediation and Audit Trail reports, in PDF and Excel | Built, tested |
 | Marketplaces: Shopify (Admin GraphQL), WooCommerce (REST), Amazon SP-API, and Flipkart Seller API via official APIs; Myntra/Meesho via manual evidence or authorised public inspection | Built; tested with mocked HTTP. Amazon and Flipkart endpoints are marked to re-verify in their partner portals |
 | Dashboard with filters and drill-down, Super Admin panel (orgs, plans, jobs, health, AI usage, authorisation review) | Built |
+| **Compliance Checklists**: product reviews against Legal Metrology, FSSAI, Consumer Protection / E-Commerce and Cosmetics checkpoints (18 items from the customer's review table; submitted references kept, suggested references marked "to verify"), owners, evidence uploads, maker-checker decisions, automatic product-page checks, sign-off, PDF/Excel reports | Built, tested |
 | React frontend covering all 16 navigation sections plus Super Admin | Built, type-checks, and the main flow was driven end to end in a browser |
 
 ### Not built yet (planned, see blueprint section 16)
@@ -106,7 +107,7 @@ API docs are served at http://localhost:8000/api/docs.
 
 ### Hosting (Vercel + container backend)
 
-The frontend deploys to Vercel; the backend (API, workers, Chromium) needs a container host. Quick steps: [`docs/DEPLOY_STEPS.md`](docs/DEPLOY_STEPS.md). Full guide: [`docs/DEPLOY_VERCEL.md`](docs/DEPLOY_VERCEL.md). It uses `frontend/vercel.json` and the Render Blueprints `render.yaml` (free) and `render-full.yaml` (paid).
+The root `Dockerfile` builds one image with the website and the API, so a single free Render web service runs the whole app (Vercel optional). Quick steps: [`docs/DEPLOY_STEPS.md`](docs/DEPLOY_STEPS.md). Full guide: [`docs/DEPLOY_VERCEL.md`](docs/DEPLOY_VERCEL.md). It uses `frontend/vercel.json` and the Render Blueprints `render.yaml` (free) and `render-full.yaml` (paid).
 
 ### Docker
 
@@ -118,7 +119,7 @@ The frontend deploys to Vercel; the backend (API, workers, Chromium) needs a con
 cd backend && python -m pytest -q
 ```
 
-The suite creates a `darkguard_test` database through the real migration (RLS included) and runs real Chromium scans against the demo shop. It currently has 51 passing tests.
+The suite creates a `darkguard_test` database through the real migration (RLS included) and runs real Chromium scans against the demo shop. It currently has 55 passing tests.
 
 ## AI providers
 

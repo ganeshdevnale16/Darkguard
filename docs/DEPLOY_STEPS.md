@@ -1,58 +1,72 @@
-# Deploy DarkGuard: quick steps (free setup)
+# Deploy DarkGuard on Render (free): step by step
 
-Free Neon database + one free Render web service (backend) + Vercel (frontend).
-For more detail, the paid setup and troubleshooting, see [DEPLOY_VERCEL.md](DEPLOY_VERCEL.md).
+One free Render web service runs the **whole app** (website + API + scanner). The database is a free
+Neon Postgres. Vercel is optional and not needed.
+
+You set **one value by hand**: your Neon connection string. Everything else is generated or fixed.
 
 ## 1. Neon database
 
-1. Sign up at neon.tech and click **Create project**: region Asia Pacific (Singapore), Postgres 16.
-2. Click **Connect** and copy the connection string, for example:
-   `postgresql://neondb_owner:XXXX@ep-cool-name-123456.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`
-   - **NEON_CONNECTION_STRING** is the whole string.
-   - **NEON_HOST** is only the part between `@` and `/neondb` (e.g. `ep-cool-name-123456.ap-southeast-1.aws.neon.tech`).
+1. Sign up at neon.tech, then **Create project** (any region; pick the same area as your Render region).
+2. On the dashboard, open **Connect** and copy the **connection string**. With or without "Connection pooling" both
+   work: DarkGuard switches a `-pooler` host to the direct host automatically.
+3. Keep it private. If it was ever shown in a screenshot or chat, click **Reset password** in Neon and copy the new one.
 
-## 2. Render env file
-
-Generate the file (fresh secrets, saved in the git-ignored `deploy/secrets/` folder):
-
-```bash
-python deploy/make_render_env.py
-```
-
-Open `deploy/secrets/render.env` and change only these:
-
-| Find | Replace with | Times |
-| --- | --- | --- |
-| `NEON_CONNECTION_STRING` | the whole Neon string | 1 |
-| `NEON_HOST` | only the host part | 3 |
-
-Do not change the other lines. Keep a private copy of `DG_SECRETS_KEY`: without it, stored AI and marketplace keys can't be read. Never commit this file. A placeholder version is in `deploy/render.env.example.json`.
-
-## 3. Render (backend)
+## 2a. New service on Render (recommended)
 
 1. Sign up at render.com with GitHub and allow access to the **Darkguard** repo.
-2. Either choose **New → Blueprint** and pick the repo (it uses `render.yaml`, the free setup), or choose **New → Web Service** and fill in:
-   - Name `darkguard-api`, Region Singapore, Branch `main`
-   - Root Directory `backend`, Language **Docker**, Instance **Free**
-   - Advanced → Health Check Path `/api/health`
-3. **Environment → Add from .env** and paste the edited `render.env` (11 variables).
-4. Create or deploy. The first build takes 10–15 minutes.
-5. The logs should show `roles and database neondb ready` and `migrations applied`.
-6. `https://<your-service>.onrender.com/api/health` should return `{"status":"ok"}`.
+2. **New → Blueprint**, pick the repo. Render reads `render.yaml` and shows **one free web service** named `darkguard`.
+3. It asks for **one value**: `DG_DATABASE_ADMIN_URL`. Paste the Neon connection string.
+4. Click **Apply**. The first build takes about 10–15 minutes.
 
-## 4. Vercel (frontend)
+## 2b. Or fix the service you already created
 
-1. In `frontend/vercel.json`, set the `/api` destination to your Render URL and commit:
-   ```json
-   { "source": "/api/:path*", "destination": "https://<your-service>.onrender.com/api/:path*" }
-   ```
-2. In Vercel choose **Add New → Project**, import **Darkguard**, and set **Root Directory** to `frontend`.
-3. **Environment variables: none.** `deploy/vercel.env.example.json` is intentionally `{}`.
-4. Click **Deploy** and open your `*.vercel.app` site.
+Open the service → **Settings**:
 
-## 5. Optional Render variables
+| Setting | Value |
+| --- | --- |
+| Root Directory | **empty** (delete `backend`) |
+| Dockerfile Path | `./Dockerfile` |
+| Docker Build Context Directory | `.` |
+| Branch | `main` |
+| Instance Type | Free |
+| Health Check Path | `/api/health` |
 
-Email (needed so verification emails arrive):
+Then **Environment**: delete everything and add exactly these 7 (or paste `deploy/secrets/render-free.env`
+after running `python deploy/make_render_env.py`):
+
+| Key | Value |
+| --- | --- |
+| `DG_ENV` | `production` |
+| `DG_CELERY_EAGER` | `true` |
+| `DG_AUTO_MIGRATE` | `true` |
+| `DG_COOKIE_SECURE` | `true` |
+| `DG_ENFORCE_MFA` | `true` |
+| `DG_SECRETS_KEY` | any long random string (40+ characters). Click "Generate" in Render, or use the file. Keep a copy |
+| `DG_DATABASE_ADMIN_URL` | your Neon connection string |
+
+You do **not** need `DG_DATABASE_URL`, `DG_DATABASE_OWNER_URL`, `DG_DATABASE_SYSTEM_URL` or `DG_JWT_SECRET` any more.
+They are derived from `DG_SECRETS_KEY` and the Neon string. Old values that still contain `NEON_HOST` are ignored.
+
+Save, then **Manual Deploy → Deploy latest commit**.
+
+## 3. Check it works
+
+- The logs show `roles and database ... ready`, `migrations applied`, then `Uvicorn running`.
+- `https://<your-service>.onrender.com/api/health` returns `{"status":"ok"}`.
+- `https://<your-service>.onrender.com/` opens the DarkGuard sign-in page.
+
+## 4. First use
+
+1. Register and create your organization. In production, verification emails need SMTP (step 5). Until then,
+   the verification token is printed in the Render **Logs** ("Your verification token: ...").
+2. Set up MFA in Settings (required for owners and admins), then sign in again.
+3. Optional Super Admin: in Neon's **SQL Editor** run
+   `UPDATE users SET is_platform_admin = true WHERE email = 'you@yourcompany.com';`
+
+## 5. Optional settings (Render → Environment)
+
+Email (so verification and alert emails arrive):
 
 ```text
 DG_MAIL_BACKEND=smtp
@@ -63,7 +77,7 @@ DG_SMTP_PASSWORD=<smtp password>
 DG_MAIL_FROM=no-reply@yourdomain.com
 ```
 
-Keep evidence after restarts (free storage from Supabase Storage or Cloudflare R2):
+Keep evidence files after restarts (free Supabase Storage or Cloudflare R2):
 
 ```text
 DG_EVIDENCE_BACKEND=s3
@@ -74,16 +88,28 @@ AWS_ACCESS_KEY_ID=<key>
 AWS_SECRET_ACCESS_KEY=<secret>
 ```
 
-## 6. First use
+## 6. Vercel (optional)
 
-1. Register on the Vercel site, create your organization, and set up MFA (Settings).
-2. Optional Super Admin: run this in Neon's SQL Editor:
-   `UPDATE users SET is_platform_admin = true WHERE email = 'you@yourcompany.com';`
-3. Under Integrations & AI, add an AI key and click Test. Under Digital Assets, add and verify your site, then run a scan.
+Not needed: the Render service serves the website. If you still want the website on Vercel, set the `/api`
+destination in `frontend/vercel.json` to your Render URL, import the repo in Vercel with **Root Directory**
+`frontend`, and add **no** environment variables.
 
-## Free-setup limits
+## Paid setup (scheduled scans, background workers)
 
-- The service sleeps after ~15 minutes idle (first visit takes ~1 minute).
-- 512 MB RAM, so run one scan at a time.
-- No scheduled scans.
-- Evidence is wiped on restart unless you add the S3 variables.
+Use **New → Blueprint** with the file path `render-full.yaml`. Environment files for each service:
+`deploy/secrets/render-full-api.env`, `render-full-worker.env`, `render-full-scheduler.env`.
+
+## Free-plan limits
+
+The service sleeps after ~15 minutes idle (the first visit takes about a minute), has 512 MB RAM (one scan at a
+time), runs no scheduled scans, and wipes evidence files on restart unless you add S3/R2 storage.
+
+## Troubleshooting
+
+| Log line | Fix |
+| --- | --- |
+| `missing "=" after "NEON_CONNECTION_STRING"` | `DG_DATABASE_ADMIN_URL` still holds the placeholder; paste the real Neon string |
+| `password authentication failed for user "neondb_owner"` | The Neon string is wrong or its password was reset; copy it again |
+| `DG_SECRETS_KEY must be set in production` | Add `DG_SECRETS_KEY` (any long random string) |
+| `could not translate host name` | The Neon string was cut off when pasting; copy it again in full |
+| Build fails at `npm` or `pip` | Send the red lines from the build log |

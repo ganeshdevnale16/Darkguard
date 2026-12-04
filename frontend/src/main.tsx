@@ -11,6 +11,7 @@ import {
 } from "./pages/Admin";
 import { AssetDetail, Assets } from "./pages/Assets";
 import { CreateOrg, Forgot, Login, Register } from "./pages/AuthPages";
+import { ChecklistDetail, Checklists } from "./pages/Checklists";
 import { FindingDetail, Findings } from "./pages/Findings";
 import Overview from "./pages/Overview";
 import { NewScan, ScanDetail, Scans } from "./pages/Scans";
@@ -49,6 +50,8 @@ function App() {
         <Route path="/scans/:id" element={<ScanDetail />} />
         <Route path="/findings" element={<Findings />} />
         <Route path="/findings/:id" element={<FindingDetail />} />
+        <Route path="/checklists" element={<Checklists />} />
+        <Route path="/checklists/:id" element={<ChecklistDetail />} />
         <Route path="/evidence" element={<Evidence />} />
         <Route path="/remediation" element={<Remediation />} />
         <Route path="/reports" element={<Reports />} />

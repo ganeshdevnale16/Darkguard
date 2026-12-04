@@ -1,61 +1,67 @@
-# Paid "full" setup: API + Celery worker + scheduler + Redis + Postgres.
+# Paid "full" setup: website+API, Celery scan worker, scheduler, Redis and Postgres on Render.
 # To use it: Render -> New -> Blueprint -> set the Blueprint file path to render-full.yaml.
-# The default render.yaml is the FREE trial setup.
-# Render Blueprint for the DarkGuard backend (API + Celery worker + scheduler + Redis + Postgres).
-# The React frontend is deployed separately on Vercel (see docs/DEPLOY_VERCEL.md).
-# Values marked sync:false are entered in the Render dashboard when you apply the Blueprint.
+# The default render.yaml is the FREE single-service setup.
+# You enter: DG_DATABASE_ADMIN_URL (admin connection string of darkguard-db, or Neon) and S3/R2 storage values.
 services:
   - type: web
     name: darkguard-api
     runtime: docker
-    rootDir: backend
     dockerfilePath: ./Dockerfile
+    dockerContext: .
     healthCheckPath: /api/health
-    envVars: &env
+    envVars:
       - key: DG_ENV
         value: production
+      - key: DG_AUTO_MIGRATE
+        value: "true"
       - key: DG_COOKIE_SECURE
         value: "true"
       - key: DG_ENFORCE_MFA
         value: "true"
-      - key: DG_EVIDENCE_BACKEND
-        value: s3
-      - key: DG_JWT_SECRET
+      - key: DG_SECRETS_KEY            # generated once here; the workers copy it below
         generateValue: true
+      - key: DG_DATABASE_ADMIN_URL
+        sync: false
       - key: DG_REDIS_URL
         fromService: { type: keyvalue, name: darkguard-redis, property: connectionString }
-      - key: DG_SECRETS_KEY          # Fernet key: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-        sync: false
-      - key: DG_DATABASE_URL         # postgresql+psycopg://darkguard_app:<pw>@<host>:5432/darkguard?sslmode=require
-        sync: false
-      - key: DG_DATABASE_OWNER_URL
-        sync: false
-      - key: DG_DATABASE_SYSTEM_URL
-        sync: false
-      - key: DG_S3_BUCKET
-        sync: false
-      - key: DG_S3_REGION
-        sync: false
-      - key: DG_S3_ENDPOINT_URL      # leave empty for AWS S3; set for Cloudflare R2 / MinIO
-        sync: false
-      - key: AWS_ACCESS_KEY_ID
-        sync: false
-      - key: AWS_SECRET_ACCESS_KEY
-        sync: false
+      - &evb { key: DG_EVIDENCE_BACKEND, value: s3 }
+      - { key: DG_S3_BUCKET, sync: false }
+      - { key: DG_S3_REGION, sync: false }
+      - { key: DG_S3_ENDPOINT_URL, sync: false }
+      - { key: AWS_ACCESS_KEY_ID, sync: false }
+      - { key: AWS_SECRET_ACCESS_KEY, sync: false }
   - type: worker
     name: darkguard-worker
     runtime: docker
-    rootDir: backend
     dockerfilePath: ./Dockerfile
+    dockerContext: .
     dockerCommand: celery -A app.workers.celery_app worker -Q scans,default,celery -l info --concurrency 2
-    envVars: *env
+    envVars: &workerenv
+      - { key: DG_ENV, value: production }
+      - key: DG_SECRETS_KEY
+        fromService: { type: web, name: darkguard-api, envVarKey: DG_SECRETS_KEY }
+      - key: DG_DATABASE_ADMIN_URL
+        fromService: { type: web, name: darkguard-api, envVarKey: DG_DATABASE_ADMIN_URL }
+      - key: DG_REDIS_URL
+        fromService: { type: keyvalue, name: darkguard-redis, property: connectionString }
+      - *evb
+      - key: DG_S3_BUCKET
+        fromService: { type: web, name: darkguard-api, envVarKey: DG_S3_BUCKET }
+      - key: DG_S3_REGION
+        fromService: { type: web, name: darkguard-api, envVarKey: DG_S3_REGION }
+      - key: DG_S3_ENDPOINT_URL
+        fromService: { type: web, name: darkguard-api, envVarKey: DG_S3_ENDPOINT_URL }
+      - key: AWS_ACCESS_KEY_ID
+        fromService: { type: web, name: darkguard-api, envVarKey: AWS_ACCESS_KEY_ID }
+      - key: AWS_SECRET_ACCESS_KEY
+        fromService: { type: web, name: darkguard-api, envVarKey: AWS_SECRET_ACCESS_KEY }
   - type: worker
     name: darkguard-scheduler
     runtime: docker
-    rootDir: backend
     dockerfilePath: ./Dockerfile
+    dockerContext: .
     dockerCommand: celery -A app.workers.celery_app beat -l info
-    envVars: *env
+    envVars: *workerenv
   - type: keyvalue
     name: darkguard-redis
     ipAllowList: []

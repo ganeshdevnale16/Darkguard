@@ -45,9 +45,14 @@ def product():
       <button class=btn>Yes, send me the code</button><br><br>
       <button class=small>No thanks, I prefer paying full price</button></div>"""
     fee_note = "<p>Price includes all platform and convenience fees.</p>" if fixed() else ""
+    claims = "" if fixed() else "<p>100% safe for your ears. Clinically proven sound.</p>"
+    label = """<section id=label><h2>Product information</h2>
+      <p>MRP ₹1,499 (inclusive of all taxes)</p><p>Net quantity: 1 unit</p>
+      <p>Manufactured by: Demo Audio Private Limited, Pune, Maharashtra. Customer care: care@demo-audio.example</p>
+      <p>Country of origin: India</p><p><a href="/returns">Returns and refund policy</a></p></section>"""
     return page("Product", f"""<h1>Aurora Wireless Headphones</h1>
-      <div class=row><span>Price</span><span>₹999</span></div>{fee_note}
-      <p><a class=btn href="/cart">Add to cart</a></p>{popup}""")
+      <div class=row><span>Price</span><span>₹999</span></div>{fee_note}{claims}
+      <p><a class=btn href="/cart">Add to cart</a></p>{label}{popup}""")
 
 
 def cart():
@@ -84,6 +89,10 @@ def subscribe():
       <p><a class=btn href="/subscribed">Start free trial</a></p>""")
 
 
+def returns():
+    return page("Returns", "<h1>Returns and refund policy</h1><p>Return within 7 days for a full refund.</p>")
+
+
 def subscribed():
     return page("Welcome", '<h1>Welcome to Demo Prime</h1><p><a href="/account">Manage membership</a></p>')
 
@@ -103,7 +112,7 @@ def cancel(step):
 
 
 ROUTES = {"/": home, "/product": product, "/cart": cart, "/checkout": checkout, "/subscribe": subscribe,
-          "/subscribed": subscribed, "/account": account}
+          "/subscribed": subscribed, "/returns": returns, "/account": account}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):

@@ -561,3 +561,49 @@ TENANT_TABLES = [
     "remediation_approvals", "compliance_reports", "notifications", "api_keys", "ai_provider_configs",
     "ai_runs", "marketplace_connections", "marketplace_listings", "subscriptions", "invoices",
 ]
+
+
+# ---------------------------------------------------------------- compliance checklists
+class ComplianceReview(TimestampMixin, Base):
+    """A document-based compliance review of one product (or product line) against checklist packs."""
+
+    __tablename__ = "compliance_reviews"
+    id: Mapped[uuid.UUID] = pk()
+    org_id: Mapped[uuid.UUID] = org_fk()
+    name: Mapped[str] = mapped_column(String(200))
+    pack: Mapped[str] = mapped_column(String(60))
+    pack_version: Mapped[str] = mapped_column(String(30))
+    product_name: Mapped[str | None] = mapped_column(String(300))
+    brand: Mapped[str | None] = mapped_column(String(200))
+    sku: Mapped[str | None] = mapped_column(String(120))
+    product_types: Mapped[list] = mapped_column(JSONB)
+    frameworks: Mapped[list | None] = mapped_column(JSONB)
+    asset_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    product_url: Mapped[str | None] = mapped_column(String(2000))
+    listing_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    status: Mapped[str] = mapped_column(String(20), default="open")  # open | completed
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    last_auto_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    signed_off_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    signed_off_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ChecklistItem(TimestampMixin, Base):
+    __tablename__ = "checklist_items"
+    __table_args__ = (UniqueConstraint("review_id", "checkpoint_id"),)
+    id: Mapped[uuid.UUID] = pk()
+    org_id: Mapped[uuid.UUID] = org_fk()
+    review_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("compliance_reviews.id"), index=True)
+    checkpoint_id: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(20), default="not_started")  # not_started|in_review|compliant|gap|not_applicable
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    due_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    notes: Mapped[str | None] = mapped_column(Text)
+    evidence_ids: Mapped[list] = mapped_column(JSONB, default=list)
+    auto_result: Mapped[dict | None] = mapped_column(JSONB)
+    auto_summary: Mapped[str | None] = mapped_column(String(20))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+CHECKLIST_TABLES = ["compliance_reviews", "checklist_items"]

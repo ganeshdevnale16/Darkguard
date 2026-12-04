@@ -1,17 +1,20 @@
 """DarkGuard AI API."""
 import logging
 import uuid
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api import (
     ai_providers,
     assets,
     auth,
+    checklists,
     evidence,
     findings,
     marketplaces,
@@ -36,6 +39,10 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_cr
                    allow_headers=["Authorization", "Content-Type", "X-Requested-With", "X-Correlation-ID"])
 
 
+WEB_CSP = ("default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
+           "connect-src 'self'; frame-ancestors 'none'")
+
+
 @app.middleware("http")
 async def headers_and_correlation(request: Request, call_next):
     cid = request.headers.get("x-correlation-id") or uuid.uuid4().hex
@@ -46,8 +53,15 @@ async def headers_and_correlation(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
-    if not request.url.path.startswith("/api/docs"):
+    path = request.url.path
+    if path.startswith("/api/docs"):
+        pass
+    elif path.startswith("/api"):
         response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+    else:  # the web app (single-service deploys)
+        response.headers.setdefault("Content-Security-Policy", WEB_CSP)
+        if settings.env == "production":
+            response.headers.setdefault("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
     return response
 
 
@@ -75,10 +89,27 @@ async def unhandled(request: Request, exc: Exception):
 
 
 for r in (auth.router, auth.me_router, orgs.router, assets.router, scans.router, findings.router, evidence.router,
-          remediation.router, reports.router, ai_providers.router, marketplaces.router, misc.router, misc.admin):
+          remediation.router, reports.router, ai_providers.router, marketplaces.router, checklists.router, misc.router,
+          misc.admin):
     app.include_router(r, prefix="/api/v1")
 
 
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+# ---------------------------------------------------------------- web app (optional)
+# When the built frontend is present (single Render service, Docker image), serve it from the same origin.
+_static = Path(settings.static_dir) if settings.static_dir else None
+if _static and (_static / "index.html").is_file():
+    app.mount("/assets", StaticFiles(directory=_static / "assets"), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def web_app(full_path: str):
+        if full_path.startswith("api/"):
+            raise StarletteHTTPException(404, "not found")
+        candidate = (_static / full_path).resolve()
+        if full_path and candidate.is_file() and _static.resolve() in candidate.parents:
+            return FileResponse(candidate)
+        return FileResponse(_static / "index.html", headers={"Cache-Control": "no-cache"})

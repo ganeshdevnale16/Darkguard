@@ -12,6 +12,7 @@ P = [
     "remediation.update", "remediation.approve", "finding.close", "finding.close_critical",
     "report.export", "evidence.access", "user.manage", "role.manage", "audit.view",
     "subscription.manage", "integration.configure", "rules.manage", "apikey.manage", "ai.configure",
+    "checklist.manage", "checklist.review", "checklist.contribute",
 ]
 PERMISSIONS = frozenset(P)
 
@@ -25,28 +26,35 @@ ROLES: dict[str, dict] = {
         "scan.schedule", "scan.cancel", "finding.view", "report.export", "user.manage", "role.manage",
         "audit.view", "integration.configure", "apikey.manage", "ai.configure"]},
     "compliance_head": {"name": "Compliance Head", "perms": [
+        "checklist.manage", "checklist.review", "checklist.contribute",
         "dashboard.view", "asset.create", "asset.delete", "marketplace.connect", "scan.start", "scan.schedule",
         "scan.cancel", "finding.view", "finding.verify", "finding.reject", "finding.assign", "remediation.update",
         "remediation.approve", "finding.close", "finding.close_critical", "report.export", "evidence.access",
         "audit.view", "rules.manage", "ai.configure"]},
     "compliance_manager": {"name": "Compliance Manager", "perms": [
+        "checklist.manage", "checklist.review", "checklist.contribute",
         "dashboard.view", "asset.create", "scan.start", "scan.schedule", "scan.cancel", "finding.view",
         "finding.verify", "finding.reject", "finding.assign", "remediation.update", "remediation.approve",
         "finding.close", "report.export", "evidence.access"]},
     "compliance_analyst": {"name": "Compliance Analyst", "perms": [
+        "checklist.manage", "checklist.review", "checklist.contribute",
         "dashboard.view", "scan.start", "scan.cancel", "finding.view", "finding.verify", "finding.reject",
         "report.export", "evidence.access"]},
     "auditor": {"name": "Auditor", "perms": [
         "dashboard.view", "finding.view", "report.export", "evidence.access", "audit.view"]},
     "legal_reviewer": {"name": "Legal Reviewer", "perms": [
+        "checklist.review", "checklist.contribute",
         "dashboard.view", "finding.view", "finding.verify", "finding.reject", "finding.legal_assess",
         "report.export", "evidence.access"]},
     "product_manager": {"name": "Product Manager", "perms": [
+        "checklist.contribute",
         "dashboard.view", "asset.create", "scan.start", "finding.view", "remediation.update", "evidence.access"]},
     "remediation_owner": {"name": "Remediation Owner", "assigned_only": True, "perms": [
+        "checklist.contribute",
         "dashboard.view", "scan.start", "finding.view", "remediation.update", "evidence.access"]},
     "viewer": {"name": "Read-Only Viewer", "perms": ["dashboard.view", "finding.view"]},
     "external_consultant": {"name": "External Consultant", "assigned_only": True, "perms": [
+        "checklist.manage", "checklist.review", "checklist.contribute",
         "dashboard.view", "org.create", "asset.create", "scan.start", "scan.schedule", "scan.cancel",
         "finding.view", "finding.verify", "report.export", "evidence.access"]},
 }

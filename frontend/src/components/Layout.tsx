@@ -10,6 +10,7 @@ const NAV: { to: string; label: string; perm?: string }[] = [
   { to: "/marketplaces", label: "Marketplace Monitor", perm: "dashboard.view" },
   { to: "/scans", label: "Scan Engine", perm: "finding.view" },
   { to: "/findings", label: "Findings", perm: "finding.view" },
+  { to: "/checklists", label: "Compliance Checklists", perm: "finding.view" },
   { to: "/evidence", label: "Evidence", perm: "evidence.access" },
   { to: "/remediation", label: "Remediation", perm: "finding.view" },
   { to: "/reports", label: "Reports", perm: "report.export" },

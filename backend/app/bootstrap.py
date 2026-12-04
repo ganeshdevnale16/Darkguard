@@ -3,12 +3,11 @@
     python -m app.bootstrap
 
 Uses DG_DATABASE_ADMIN_URL (the provider's admin connection string, e.g. from Neon or Render) to create the
-three DarkGuard roles with passwords taken from DG_DATABASE_URL / DG_DATABASE_OWNER_URL /
-DG_DATABASE_SYSTEM_URL, prepares the database, then runs Alembic migrations as the owner role.
+three DarkGuard roles with the passwords in the role URLs (derived automatically from DG_SECRETS_KEY unless
+set explicitly), prepares the database, then runs Alembic migrations as the owner role.
 Safe to run on every start: every step is idempotent.
 """
 import logging
-import os
 import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -23,7 +22,7 @@ log = logging.getLogger("darkguard.bootstrap")
 
 def _plain(url: str) -> str:
     """SQLAlchemy URL -> libpq URL."""
-    return url.replace("postgresql+psycopg://", "postgresql://", 1)
+    return url.replace("postgresql+psycopg://", "postgresql://", 1).replace("postgres://", "postgresql://", 1)
 
 
 def _password(url: str) -> str:
@@ -80,7 +79,7 @@ def migrate() -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
-    admin = os.environ.get("DG_DATABASE_ADMIN_URL")
+    admin = get_settings().database_admin_url
     if admin:
         bootstrap(admin)
     else:
