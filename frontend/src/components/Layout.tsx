@@ -24,7 +24,7 @@ const NAV: { to: string; label: string; perm?: string }[] = [
 ];
 
 export default function Layout() {
-  const { user, org, orgs, selectOrg, can, signOut } = useAuth();
+  const { user, org, orgs, selectOrg, can, signOut, accessError } = useAuth();
   const nav = useNavigate();
   const unread = useLoad(async () => (org ? (await get(`/orgs/${org.id}/notifications${qs({ unread: true })}`)).length : 0), [org?.id]);
 
@@ -63,7 +63,16 @@ export default function Layout() {
             {NAV.filter((n) => !n.perm || can(n.perm)).map((n) => <option key={n.to} value={n.to}>{n.label}</option>)}
           </select>
         </header>
-        <main className="min-w-0 flex-1 p-4 md:p-6"><Outlet /></main>
+        <main className="min-w-0 flex-1 p-4 md:p-6">
+          {accessError && (
+            <div role="alert" className="mb-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-charcoal">
+              {accessError.startsWith("mfa_required")
+                ? <>This organization requires multi-factor authentication. <NavLink className="font-medium text-navy underline" to="/settings">Set it up in Settings</NavLink>, then sign out and sign in again.</>
+                : <>Could not open this organization: {accessError}</>}
+            </div>
+          )}
+          <Outlet />
+        </main>
       </div>
     </div>
   );

@@ -20,7 +20,7 @@ secret = secrets.token_urlsafe(48)
 common = {
     "DG_ENV": "production",
     "DG_COOKIE_SECURE": "true",
-    "DG_ENFORCE_MFA": "true",
+    "DG_ENFORCE_MFA": "false",
     "DG_SECRETS_KEY": secret,
     "DG_DATABASE_ADMIN_URL": "NEON_CONNECTION_STRING",
 }

@@ -23,7 +23,7 @@ services:
       - key: DG_COOKIE_SECURE
         value: "true"
       - key: DG_ENFORCE_MFA
-        value: "true"
+        value: "false"   # set "true" to require MFA for owners/admins
       - key: DG_SECRETS_KEY
         generateValue: true
       - key: DG_DATABASE_ADMIN_URL      # paste your Neon connection string

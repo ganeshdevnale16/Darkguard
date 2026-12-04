@@ -11,6 +11,7 @@ type AuthState = {
   orgs: Org[];
   org: Org | null;
   perms: Set<string>;
+  accessError: string | null;
   can: (p: string) => boolean;
   signIn: (token: string, user: User) => Promise<void>;
   signOut: () => Promise<void>;
@@ -36,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [orgs, setOrgs] = useState<Org[]>([]);
   const [orgId, setOrgId] = useState<string | null>(savedOrg());
   const [roles, setRoles] = useState<Role[]>([]);
+  const [accessError, setAccessError] = useState<string | null>(null);
 
   const reloadOrgs = useCallback(async () => {
     const list = await get<Org[]>("/me/orgs");
@@ -81,7 +83,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       /* storage unavailable */
     }
-    get<Role[]>(`/orgs/${orgId}/roles`).then(setRoles).catch(() => setRoles([]));
+    get<Role[]>(`/orgs/${orgId}/roles`)
+      .then((r) => { setRoles(r); setAccessError(null); })
+      .catch((e) => { setRoles([]); setAccessError(e instanceof Error ? e.message : "cannot open this organization"); });
   }, [orgId, user]);
 
   const org = orgs.find((o) => o.id === orgId) ?? null;
@@ -94,7 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [org, roles]);
 
   const value: AuthState = {
-    ready, user, orgs, org, perms, can: (p) => perms.has(p), signIn, signOut, selectOrg: setOrgId, reloadOrgs,
+    ready, user, orgs, org, perms, accessError, can: (p) => perms.has(p), signIn, signOut, selectOrg: setOrgId, reloadOrgs,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

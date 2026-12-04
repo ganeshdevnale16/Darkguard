@@ -17,7 +17,6 @@ from sqlalchemy.orm import Session
 
 from app.core import audit
 from app.core.audit import SYSTEM, AuditContext
-from app.core.config import get_settings
 from app.core.db import new_session, set_context
 from app.core.permissions import is_assigned_only, permissions_for
 from app.core.security import decode_token, sha256_hex
@@ -134,10 +133,10 @@ def get_org_context(org_id: uuid.UUID, request: Request, db: Session = Depends(g
 
 
 def get_settings_enforce_mfa() -> bool:
+    """MFA is optional unless DG_ENFORCE_MFA=true (then owner/admin/compliance-head/legal roles must use it)."""
     import os
 
-    default = "false" if get_settings().env == "test" else "true"
-    return os.environ.get("DG_ENFORCE_MFA", default).lower() == "true"
+    return os.environ.get("DG_ENFORCE_MFA", "false").lower() == "true"
 
 
 def require(permission: str):

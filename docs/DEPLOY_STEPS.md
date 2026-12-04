@@ -41,7 +41,7 @@ after running `python deploy/make_render_env.py`):
 | `DG_CELERY_EAGER` | `true` |
 | `DG_AUTO_MIGRATE` | `true` |
 | `DG_COOKIE_SECURE` | `true` |
-| `DG_ENFORCE_MFA` | `true` |
+| `DG_ENFORCE_MFA` | `false` (MFA optional; set `true` to require it for owners and admins) |
 | `DG_SECRETS_KEY` | any long random string (40+ characters). Click "Generate" in Render, or use the file. Keep a copy |
 | `DG_DATABASE_ADMIN_URL` | your Neon connection string |
 
@@ -61,7 +61,7 @@ Save, then **Manual Deploy → Deploy latest commit**.
 1. Register and create your organization. Without an email service you are signed in straight away (no
    verification step). Once you add SMTP (step 5), new accounts must verify their email; set
    `DG_REQUIRE_EMAIL_VERIFICATION=false` to keep it off, or `true` to force it on.
-2. Set up MFA in Settings (required for owners and admins), then sign in again.
+2. Optional: set up MFA in Settings. It is required only if you set `DG_ENFORCE_MFA=true`.
 3. Optional Super Admin: in Neon's **SQL Editor** run
    `UPDATE users SET is_platform_admin = true WHERE email = 'you@yourcompany.com';`
 
