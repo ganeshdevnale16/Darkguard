@@ -77,6 +77,29 @@ def migrate() -> None:
     log.info("migrations applied")
 
 
+def check_logins() -> None:
+    """Every DarkGuard role must be able to log in with the password the app will use."""
+    s = get_settings()
+    failed = []
+    for name, url in (("darkguard_owner", s.database_owner_url), ("darkguard_app", s.database_url),
+                      ("darkguard_system", s.database_system_url)):
+        try:
+            with psycopg.connect(_plain(url), connect_timeout=15) as c:
+                c.execute("SELECT 1")
+        except psycopg.OperationalError as e:
+            if "password authentication failed" in str(e):
+                failed.append(name)
+            else:
+                raise
+    if failed:
+        raise SystemExit(
+            "DATABASE SETUP STOPPED: the database users " + ", ".join(failed) + " already exist with a different "
+            "password (left over from an earlier setup or a changed DG_SECRETS_KEY), and the admin user is not "
+            "allowed to change it. Fix: use a NEW, empty Neon project (or branch) and put its connection string in "
+            "DG_DATABASE_ADMIN_URL, or delete those roles in Neon (Roles page), then redeploy.")
+    log.info("database users can log in")
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     admin = get_settings().database_admin_url
@@ -84,6 +107,7 @@ def main() -> None:
         bootstrap(admin)
     else:
         log.info("DG_DATABASE_ADMIN_URL not set; assuming roles already exist")
+    check_logins()
     migrate()
 
 

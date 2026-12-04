@@ -109,6 +109,7 @@ time), runs no scheduled scans, and wipes evidence files on restart unless you a
 
 | Log line | Fix |
 | --- | --- |
+| `DATABASE SETUP STOPPED: the database users ... already exist with a different password`, or `password authentication failed for user 'darkguard_app'` | Leftover users from an earlier setup. Create a **new Neon project** (or delete the roles `darkguard_app`, `darkguard_owner`, `darkguard_system` on Neon's Roles page), put the new connection string in `DG_DATABASE_ADMIN_URL`, and redeploy. Don't change `DG_SECRETS_KEY` afterwards |
 | `missing "=" after "NEON_CONNECTION_STRING"` | `DG_DATABASE_ADMIN_URL` still holds the placeholder; paste the real Neon string |
 | `password authentication failed for user "neondb_owner"` | The Neon string is wrong or its password was reset; copy it again |
 | `DG_SECRETS_KEY must be set in production` | Add `DG_SECRETS_KEY` (any long random string) |
