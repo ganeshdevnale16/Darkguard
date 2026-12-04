@@ -441,7 +441,7 @@ export function Settings() {
   const [code, setCode] = useState("");
   const a = useAction();
   return (
-    <Page title="Settings">
+    <Page title="Account & Demo">
       <ErrorBox error={a.error} />
       <Success message={a.ok} />
       <DemoMode />

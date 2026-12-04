@@ -9,7 +9,6 @@ charged and nothing typed is sent anywhere.
 """
 from pathlib import Path
 
-import images
 
 OUT = Path(__file__).parent / "public"
 # DarkGuard ownership-verification token for the deployed store (public by design; served as a meta tag and file).
@@ -46,7 +45,9 @@ h2.sec{font-size:26px;letter-spacing:-.5px;margin:34px 0 14px;display:flex;justi
 .tile span{position:absolute;left:14px;bottom:12px;background:#fff;border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;box-shadow:0 6px 16px rgba(0,0,0,.08)}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin:6px 0 30px}
 .card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:12px;text-decoration:none;display:flex;flex-direction:column;transition:box-shadow .15s,transform .15s}
-.card:hover{box-shadow:0 18px 40px -24px rgba(20,26,38,.4);transform:translateY(-2px)}.card .img{border-radius:14px;overflow:hidden;background:#eef1f6;aspect-ratio:1}
+.card .img img,.tile img{width:100%;height:100%;object-fit:contain;background:#fff}.tile img{object-fit:cover;aspect-ratio:1}
+.gallery .main img{width:100%;aspect-ratio:1;object-fit:contain;background:#fff}.thumbs img{aspect-ratio:1;object-fit:cover}
+.card:hover{box-shadow:0 18px 40px -24px rgba(20,26,38,.4);transform:translateY(-2px)}.card .img{border-radius:14px;overflow:hidden;background:#fff;aspect-ratio:1}
 .card h3{font-size:15px;margin:10px 4px 4px;line-height:1.3}.card .meta{padding:0 4px 4px}.stars{color:#f5a524;font-size:13px;letter-spacing:1px}.stars small{color:var(--mute);letter-spacing:0;margin-left:4px}
 .price{font-weight:800;font-size:18px}.mrp{color:var(--mute);margin-left:6px;font-size:13px}.off{color:var(--ok);font-weight:700;font-size:13px;margin-left:6px}
 .badge{display:inline-block;font-size:11px;font-weight:700;background:#e8f7ee;color:var(--ok);border-radius:6px;padding:3px 7px}.badge.hot{background:#fff0e9;color:var(--brand2)}
@@ -146,7 +147,7 @@ if (pay) pay.addEventListener('click', function (e) {
 IMG = "/img"
 P = {  # slug: product data. The ErgoLift stand (/product) carries the dark patterns; the others are clean pages.
     "ergolift-laptop-stand": dict(
-        kind="stand", name="ErgoLift Aluminium Laptop Stand", price=1499, mrp=2999, cat="stands", rating=4.6,
+        kind="stand", photo="ergolift", name="ErgoLift Aluminium Laptop Stand", price=1499, mrp=2999, cat="stands", rating=4.6,
         reviews=2184, url="/product", badge="Bestseller", stock="Only 3 left",
         sub="Adjustable height, fits 10–17\" laptops, foldable, anodised aluminium.",
         highlights=["6 height levels from 5 cm to 22 cm", "Aerospace-grade aluminium, 1.1 kg", "Silicone pads protect your laptop",
@@ -154,48 +155,50 @@ P = {  # slug: product data. The ErgoLift stand (/product) carries the dark patt
         specs={"Material": "Anodised aluminium alloy", "Compatible with": "10–17 inch laptops and tablets",
                "Load capacity": "15 kg", "Dimensions": "26 × 22 × 5–22 cm", "Weight": "1.1 kg", "Colour": "Silver",
                "Warranty": "1 year manufacturer warranty"}),
-    "dualview-monitor-riser": dict(
-        kind="riser", name="DualView Monitor & Laptop Riser", price=2299, mrp=3999, cat="stands", rating=4.4, reviews=861,
-        badge="New", sub="Solid oak-finish riser with a storage drawer for one monitor or laptop.",
-        highlights=["Raises screens by 12 cm", "Pull-out drawer for stationery", "Holds up to 20 kg", "Non-slip feet"],
-        specs={"Material": "Engineered wood, steel legs", "Dimensions": "60 × 24 × 12 cm", "Weight": "3.4 kg",
-               "Warranty": "1 year"}),
+    "oaklift-adjustable-riser": dict(
+        kind="riser", photo="oaklift", name="OakLift Adjustable Laptop Riser", price=2299, mrp=3999, cat="stands",
+        rating=4.4, reviews=861, badge="New", sub="Height- and angle-adjustable aluminium arms with an oak-veneer platform.",
+        highlights=["Raises your screen to eye level (up to 32 cm)", "Oak-veneer platform with front stops",
+                    "Heavy aluminium base, no wobble", "Fits 11–17 inch laptops"],
+        specs={"Material": "Aluminium arms and base, oak veneer", "Height": "12–32 cm", "Load capacity": "10 kg",
+               "Weight": "2.1 kg", "Warranty": "1 year"}),
     "usb-c-docking-hub": dict(
-        kind="dock", name="7-in-1 USB-C Docking Hub", price=2799, mrp=4499, cat="docks", rating=4.5, reviews=1342,
-        sub="4K HDMI, 100 W pass-through charging, SD and microSD, three USB-A ports.",
-        highlights=["4K @ 60 Hz HDMI output", "100 W USB-C power delivery", "SD / microSD at 104 MB/s", "Aluminium body"],
-        specs={"Ports": "HDMI, 3 × USB-A 3.0, USB-C PD, SD, microSD", "Cable": "15 cm braided USB-C",
-               "Weight": "92 g", "Warranty": "1 year"}),
-    "shieldpro-laptop-sleeve": dict(
-        kind="sleeve", name="ShieldPro 15.6\" Laptop Sleeve", price=899, mrp=1499, cat="bags", rating=4.3, reviews=640,
-        sub="Water-resistant neoprene sleeve with a front accessory pocket.",
-        highlights=["Fits 15.6 inch laptops", "Water-resistant shell", "Plush lining", "Front pocket for charger"],
-        specs={"Material": "Neoprene", "Inner size": "38 × 27 cm", "Colour": "Navy", "Warranty": "6 months"}),
+        kind="dock", photo="dock", name="Dual 4K USB-C Docking Hub (7-in-1)", price=2799, mrp=4499, cat="docks",
+        rating=4.5, reviews=1342, sub="HDMI and DisplayPort at 4K 60 Hz, 100 W charging, two 10 Gbps USB-A and two USB-C ports.",
+        highlights=["Two screens: HDMI + DisplayPort, 4K @ 60 Hz", "100 W USB-C power delivery pass-through",
+                    "4 data ports at 10 Gbps", "Aluminium body, braided cable"],
+        specs={"Ports": "HDMI, DisplayPort, 2 × USB-A 10 Gbps, 2 × USB-C 10 Gbps, USB-C PD", "Cable": "30 cm braided USB-C",
+               "Weight": "120 g", "Warranty": "1 year"}),
+    "shieldpro-hard-shell-case": dict(
+        kind="sleeve", photo="shieldcase", name="ShieldPro Hard-Shell Laptop Case 14\"", price=1299, mrp=1999,
+        cat="bags", rating=4.3, reviews=640, sub="EVA hard shell with a stand-up strap, so you can work without taking the laptop out.",
+        highlights=["Fits 13–14 inch laptops", "Crush-resistant EVA shell", "Hexagon foam lining", "Work-in-case strap system"],
+        specs={"Material": "EVA shell, polyester lining", "Inner size": "33 × 24 × 3 cm", "Colour": "Black", "Warranty": "1 year"}),
     "arcticflow-cooling-pad": dict(
-        kind="cooler", name="ArcticFlow Dual-Fan Cooling Pad", price=1299, mrp=2199, cat="cooling", rating=4.2,
+        kind="cooler", photo="arcticflow", name="ArcticFlow Dual-Fan Cooling Pad", price=1299, mrp=2199, cat="cooling", rating=4.2,
         reviews=512, sub="Two quiet 140 mm fans and a metal mesh top for laptops up to 17\".",
         highlights=["Two 140 mm fans, 22 dB", "USB powered with pass-through port", "Two tilt angles", "Blue LED ring"],
         specs={"Fans": "2 × 140 mm", "Power": "USB 5 V", "Dimensions": "38 × 28 × 3 cm", "Warranty": "1 year"}),
-    "feltpro-desk-mat": dict(
-        kind="deskmat", name="FeltPro Wool Felt Desk Mat", price=999, mrp=1599, cat="desk", rating=4.7, reviews=978,
-        badge="Top rated", sub="Large 90 × 40 cm desk mat in merino wool felt with stitched edges.",
-        highlights=["90 × 40 cm, 4 mm thick", "Merino wool felt", "Non-slip rubber base", "Stitched edges"],
-        specs={"Material": "Wool felt, natural rubber", "Size": "90 × 40 cm", "Colour": "Charcoal", "Warranty": "6 months"}),
+    "duotone-desk-mat": dict(
+        kind="deskmat", photo="duotone-mat", name="DuoTone Vegan Leather Desk Mat", price=999, mrp=1599, cat="desk",
+        rating=4.7, reviews=978, badge="Top rated", sub="Reversible green / grey PU leather desk mat, 80 × 40 cm, water-resistant.",
+        highlights=["Two colours: forest green and stone grey", "80 × 40 cm, 2 mm", "Water-resistant, wipe clean", "Stitched edges"],
+        specs={"Material": "PU leather", "Size": "80 × 40 cm", "Colour": "Green / grey (reversible)", "Warranty": "6 months"}),
     "ergogrip-vertical-mouse": dict(
-        kind="mouse", name="ErgoGrip Vertical Wireless Mouse", price=1199, mrp=1999, cat="desk", rating=4.1, reviews=433,
+        kind="mouse", photo="ergogrip", name="ErgoGrip Vertical Wireless Mouse", price=1199, mrp=1999, cat="desk", rating=4.1, reviews=433,
         sub="57° vertical grip, silent clicks, Bluetooth + 2.4 GHz, USB-C rechargeable.",
         highlights=["57° handshake grip", "Silent buttons", "Dual mode Bluetooth / 2.4 GHz", "70 days per charge"],
         specs={"Connectivity": "Bluetooth 5.1, 2.4 GHz", "DPI": "800 / 1200 / 1600", "Battery": "500 mAh",
                "Warranty": "1 year"}),
     "commuter-laptop-backpack": dict(
-        kind="backpack", name="Commuter 20L Laptop Backpack", price=2499, mrp=3999, cat="bags", rating=4.5, reviews=721,
+        kind="backpack", photo="commuter", name="Commuter 20L Laptop Backpack", price=2499, mrp=3999, cat="bags", rating=4.5, reviews=721,
         sub="Padded 16\" laptop compartment, water-resistant fabric, luggage strap.",
         highlights=["Fits 16 inch laptops", "20 L capacity", "Water-resistant fabric", "Hidden back pocket"],
         specs={"Capacity": "20 L", "Material": "Recycled polyester", "Weight": "0.8 kg", "Warranty": "1 year"}),
 }
 for slug, p in P.items():
     p.setdefault("url", f"/products/{slug}")
-    p["img"] = [f"{IMG}/{p['kind']}-{i}.svg" for i in (1, 2, 3)]
+    p["img"] = [f"{IMG}/p/{p['photo']}-{i}.jpg" for i in (1, 2)]
     p["slug"] = slug
 MAIN = P["ergolift-laptop-stand"]
 CATS = [("stands", "Laptop & monitor stands"), ("docks", "Docks & hubs"), ("bags", "Sleeves & bags"),
@@ -219,7 +222,7 @@ def page(title, body, active=""):
     cats = "".join(f'<a href="/shop#{c}">{label}</a>' for c, label in CATS)
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title} · DeskNest</title><meta name="description" content="DeskNest demonstration store for DarkGuard AI testing">
-<meta name="darkguard-verify" content="{TOKEN}"><link rel="icon" href="/img/stand-1.svg">
+<meta name="darkguard-verify" content="{TOKEN}"><link rel="icon" href="/img/p/ergolift-1.jpg">
 <link rel="stylesheet" href="/styles.css"></head><body>
 <div class="strip">Free delivery across India · 7-day easy returns · GST invoice on every order</div>
 <header><div class="wrap nav"><a class="logo" href="/"><i></i><b>Desk<em>Nest</em></b></a>
@@ -250,8 +253,8 @@ def card(p) -> str:
 
 
 def home():
-    tiles = "".join(f'<a class="tile" href="/shop#{c}"><img src="{IMG}/{k}-3.svg" alt="{label}" loading="lazy"><span>{label}</span></a>'
-                    for (c, label), k in zip(CATS[:4], ("stand", "dock", "backpack", "cooler")))
+    tiles = "".join(f'<a class="tile" href="/shop#{c}"><img src="{IMG}/p/{k}-1.jpg" alt="{label}" loading="lazy"><span>{label}</span></a>'
+                    for (c, label), k in zip(CATS[:4], ("ergolift", "dock", "commuter", "arcticflow")))
     best = "".join(card(p) for p in list(P.values())[:4])
     more = "".join(card(p) for p in list(P.values())[4:])
     return page("Ergonomic laptop accessories", f"""
@@ -260,7 +263,7 @@ def home():
 <section class="hero"><div><span class="eyebrow">New season · Work from anywhere</span><h1>Work better.<br>Sit healthier.</h1>
 <p>Laptop stands, docks and desk essentials designed in India for long workdays at home and in the office. Rated 4.6★ by 20,000+ desk workers.</p>
 <p><a class="btn" href="/product">Shop the ErgoLift stand</a> <a class="btn ghost" href="/club">Try DeskNest Club free</a></p></div>
-<div class="heroimg"><img src="{IMG}/stand-3.svg" alt="ErgoLift laptop stand on a desk" width="800" height="800"></div></section>
+<div class="heroimg"><img src="{IMG}/p/hero.jpg" alt="Laptop on a DeskNest riser on a work desk" width="1400" height="1050"></div></section>
 <div class="trust"><div><b>Free delivery</b>On every order across India</div><div><b>7-day returns</b>No questions asked</div>
 <div><b>1-year warranty</b>On stands, docks and electronics</div><div><b>Secure checkout</b>UPI, cards, net banking, COD</div></div>
 <h2 class="sec">Shop by category <a href="/shop">View all</a></h2><div class="tiles">{tiles}</div>
@@ -315,7 +318,7 @@ def pdp(p, main: bool = False) -> str:
 <div class="panel"><h3>Highlights</h3><ul class="hl">{hl}</ul></div></div></section>
 <div class="layout"><div class="panel specs"><h3>Specifications</h3><table>{specs}</table></div>
 <div class="panel specs" id="label"><h3>Product information</h3>
-<p>MRP ₹{p['mrp']:,} (inclusive of all taxes)</p><p>Net quantity: 1 N (one {esc(p['name'].split()[-1].lower())})</p>
+<p>MRP ₹{p['mrp']:,} (inclusive of all taxes)</p><p>Net quantity: 1 N (one piece)</p>
 <p>{maker}</p>
 <p>Customer care: care@desknest.example · +91 20 0000 0000</p><p>Country of origin: {origin}</p>
 <p><a href="/returns">Returns and refund policy</a></p></div></div>
@@ -382,7 +385,7 @@ def club():
 <label class="check"><input type="checkbox" name="autorenew" checked> Auto-renew my membership</label>
 <p><input type="text" name="cardnumber" autocomplete="cc-number" placeholder="Card number"></p>
 <a class="btn" href="/club-welcome">Start free trial</a></div></div>
-<div class="heroimg"><img src="{IMG}/deskmat-3.svg" alt="" width="800" height="800"></div></section>""")
+<div class="heroimg"><img src="{IMG}/p/duotone-mat-1.jpg" alt="" width="900" height="868"></div></section>""")
 
 
 def simple(title, html):
@@ -428,7 +431,6 @@ def build():
     for name, html in PAGES.items():
         (OUT / name).parent.mkdir(parents=True, exist_ok=True)
         (OUT / name).write_text(html)
-    images.write_all(OUT / "img")
     (OUT / "styles.css").write_text(CSS)
     (OUT / "app.js").write_text(JS)
     wk = OUT / ".well-known"

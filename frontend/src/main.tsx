@@ -7,7 +7,7 @@ import { post } from "./api";
 import { ErrorBox, Loading, Page, useAction } from "./components/ui";
 import "./index.css";
 import {
-  Audit, Integrations, Marketplaces, NewOrganization, Notifications, OrganizationPage, Regulatory, Settings, Subscription,
+  Audit, Integrations, Marketplaces, NewOrganization, Notifications, OrganizationPage, Regulatory, Settings,
   SuperAdmin, Users,
 } from "./pages/Admin";
 import { AssetDetail, Assets } from "./pages/Assets";
@@ -81,7 +81,8 @@ function App() {
         <Route path="/audit" element={<Audit />} />
         <Route path="/integrations" element={<Integrations />} />
         <Route path="/notifications" element={<Notifications />} />
-        <Route path="/subscription" element={<Subscription />} />
+        {/* Subscription is hidden for now; the page stays in Admin.tsx for later. */}
+        <Route path="/subscription" element={<Navigate to="/settings" replace />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/admin" element={<SuperAdmin />} />
         <Route path="*" element={<Page title="Not found"><p>This page does not exist.</p></Page>} />

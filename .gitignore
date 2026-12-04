@@ -9,3 +9,6 @@ var/
 *.log
 *.tsbuildinfo
 deploy/secrets/
+
+# Raw source photos (contain third-party logos); only the cleaned copies in public/img/p are published
+demo-store/photos-src/
