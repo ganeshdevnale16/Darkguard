@@ -41,6 +41,26 @@ NETQ_RE = re.compile(r"net\s*(?:qty|quantity|wt|weight|content)\.?\s*[:\-]?\s*([
 UNIT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*([a-z]+)", re.I)
 
 
+FEE_RE = re.compile(r"\+\s*(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d+)?\s*[^.\n₹]{0,40}?\bfees?\b|"
+                    r"\b(?:platform|convenience|handling|packaging|protect\w*|promise|service|small cart)\s+fees?\b", re.I)
+COUNTDOWN_RE = re.compile(r"\b(?:ends?|starts?|expires?|left|closes?)\s+in\s*:?\s*\d{1,3}\s*(?:h|hrs?|hours?|m|mins?|minutes?|d|days?)\b"
+                          r"|\b\d{1,2}\s*(?:hrs?|h)\s*[:\s]\s*\d{1,2}\s*(?:mins?|m)\s*[:\s]\s*\d{1,2}\s*(?:secs?|s)\b", re.I)
+
+
+def review_signals(text: str) -> dict:
+    """Wording a reviewer should look at on a single page (not findings by themselves)."""
+    out = {}
+    fees = sorted({_norm(m.group(0))[:80] for m in FEE_RE.finditer(text)})[:5]
+    out["extra_fees"] = {"label": "Extra fees shown apart from the price (possible drip pricing; confirm at checkout)",
+                         "result": "review" if fees else "found", "matches": fees,
+                         "detail": "" if fees else "no separate fee wording on the page"}
+    timers = sorted({_norm(m.group(0))[:80] for m in COUNTDOWN_RE.finditer(text)})[:5]
+    out["countdown"] = {"label": "Countdown or sale timer (possible false urgency; check whether it resets)",
+                        "result": "review" if timers else "found", "matches": timers,
+                        "detail": "" if timers else "no countdown wording on the page"}
+    return out
+
+
 class QuickCheckRefused(Exception):
     pass
 
@@ -308,8 +328,8 @@ def _asset_for(db: Session, org_id, url: str, user_id) -> DigitalAsset:
 
 MARKETPLACE_HOSTS = ("amazon.", "flipkart.com", "meesho.com", "myntra.com", "nykaa.com", "ajio.com", "jiomart.com")
 TRACKING = re.compile(r"^(utm_|gclid|gad_|gbraid|wbraid|fbclid|hv|mcid|tag$|linkcode|ref_?$|psc$|th$|smid$|pd_rd)", re.I)
-PASTE_HINT = ("Use 'I'll paste the page' in Quick Check: open the page in your own browser, copy its text and add a "
-              "screenshot.")
+PASTE_HINT = ("Use the DarkGuard browser extension on that page, or 'I'll paste the page' in Quick Check: open the "
+              "page in your own browser, copy its text and add a screenshot.")
 
 
 def clean_url(url: str) -> str:
@@ -347,7 +367,7 @@ def _finish(db, scan: ScanJob, asset, caps, *, text: str, links: list[str], titl
     report = {
         "url": url, "title": title, "source": source, "screenshot_evidence_id": screenshot_id,
         "dom_evidence_id": dom_id, "fields": compare(product, text), "extracted": extracted_rows(found),
-        "label_checks": run_label_checks(LABEL_CHECKS, text, links, {}),
+        "label_checks": {**run_label_checks(LABEL_CHECKS, text, links, {}), **review_signals(text)},
         "ai": ai_compare(db, scan.org_id, scan.id, product, text) if use_ai else None,
         "checked_at": datetime.now(UTC).isoformat(),
     }
@@ -412,6 +432,14 @@ def run_quick_check(db: Session, org_id, user_id, url: str, product: dict, use_a
         return scan
     caps = store_captures(db, org_id, scan.id, result.captures)
     cap = result.captures[0]
+    page_text = _norm(cap.data.get("text", ""))
+    if len(page_text) < 300 and not AMOUNT_RE.search(page_text):
+        # Very little text and no price: a waiting, block or error page, not the product. Don't report "not on page".
+        scan.state, scan.failure_code = "needs_manual_intervention", "not_a_product_page"
+        scan.failure_reason = ("The page that loaded does not look like the product page (almost no text and no price): "
+                               f"the site probably showed a waiting or block page. {PASTE_HINT}")
+        scan.finished_at, scan.notes = datetime.now(UTC), notes + result.notes
+        return scan
     links = cap.data.get("links", []) + [c.get("href") or "" for c in cap.data.get("controls", [])]
     return _finish(db, scan, asset, caps, text=cap.data.get("text", ""), links=links, title=cap.data.get("title"),
                    url=cap.url, screenshot_id=caps[0].evidence_ids[0], dom_id=caps[0].evidence_ids[1], product=product,

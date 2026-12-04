@@ -135,3 +135,27 @@ def test_auto_extract(client):
     assert r.json()["mode"] == "extension"
     missing = {x["field"] for x in rep["extracted"] if x["status"] == "missing"}
     assert {"mrp", "net_quantity", "manufacturer", "country_of_origin"} <= missing
+
+
+def test_block_page_and_review_signals(client, tmp_path):
+    from app.quickcheck import review_signals
+
+    sig = review_signals("Sale starts in 11 Hrs : 35 Min : 49 Sec Hot Deal 87% 1,999 ₹268 +₹9 Protect Promise Fee")
+    assert sig["extra_fees"]["result"] == "review" and sig["countdown"]["result"] == "review", sig
+    assert review_signals("Plain product ₹499")["extra_fees"]["result"] == "found"
+
+    (tmp_path / "index.html").write_text("<html><head><title>Online Shopping India</title></head><body>"
+                                         "<h1>Wow, looks like all of India is here!</h1><p>Hang in there.</p>"
+                                         "<button>Retry in 2s</button></body></html>")
+    (tmp_path / "quiet.html").write_text("<html><body><p>Loading…</p></body></html>")
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(_H, directory=str(tmp_path)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_port}"
+    u = register(client, "Blocked")
+    org = make_org(u, "Blocked Org")
+    for path in ("/", "/quiet"):
+        r = u.post(f"/orgs/{org}/quick-checks", {"url": base + path, "attest": True, "use_ai": False})
+        assert r.status_code == 201, r.text
+        assert r.json()["state"] == "needs_manual_intervention", r.json()
+        assert "extension" in r.json()["failure_reason"]
+    srv.shutdown()
