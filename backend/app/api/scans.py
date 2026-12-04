@@ -125,6 +125,19 @@ def _start_listing_scan(body: ScanIn, asset, ctx: OrgContext, db: Session) -> di
     return scan_out(scan)
 
 
+WHERE = {"web": "a browser scan of your website pages", "journey": "a Checkout or Custom journey scan",
+         "subscription": "a Subscription + cancellation scan", "listing": "a marketplace SKU scan"}
+
+
+def _why_not(chk: dict, contexts: set[str]) -> str:
+    if not chk["available"]:
+        return "Detector not built yet."
+    needs = " or ".join(WHERE[w] for w in chk["works_on"])
+    if contexts == {"listing"}:
+        return f"Not possible on listing content (it has no buttons, cart or page reloads). Needs {needs}."
+    return f"Needs {needs}. Change the scan type above to use it."
+
+
 @router.get("/orgs/{org_id}/frameworks/{framework}/checks")
 def framework_checks(framework: str, scan_type: str = "single_url", ctx: OrgContext = Depends(require("scan.start"))):
     """Category -> individual checks tree for the New scan form. `applicable` says whether the check can run in
@@ -137,8 +150,7 @@ def framework_checks(framework: str, scan_type: str = "single_url", ctx: OrgCont
         items = []
         for chk in checks(framework, c["code"]):
             ok = chk["available"] and bool(contexts & set(chk["works_on"]))
-            reason = None if ok else ("detector not built yet" if not chk["available"]
-                                      else "needs a " + " or ".join(sorted(chk["works_on"])) + " scan")
+            reason = None if ok else _why_not(chk, contexts)
             items.append({**chk, "applicable": ok, "reason": reason})
         out.append({"code": c["code"], "name": c["official_name"], "annexure_item": c["annexure_item"],
                     "detector_available": c.get("detector_available", False), "checks": items})

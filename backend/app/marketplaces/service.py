@@ -92,7 +92,7 @@ def sync_connection(org_id, connection_id, ctx=None) -> dict:
 
 
 # Categories whose checks can read listing content (see `works_on: listing` in the rule pack).
-LISTING_CATEGORIES = ["FALSE_URGENCY", "DRIP_PRICING"]
+LISTING_CATEGORIES = ["FALSE_URGENCY", "DRIP_PRICING", "CONFIRM_SHAMING"]
 
 
 def check_listings(db, conn: MarketplaceConnection, items: list, use_ai: bool = True, scan: ScanJob | None = None,

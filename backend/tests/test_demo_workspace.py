@@ -64,6 +64,10 @@ def test_demo_workspace_lifecycle(client):
     dp = next(c for c in tree if c["code"] == "DRIP_PRICING")
     assert [x["id"] for x in dp["checks"] if x["applicable"]] == ["DP-003"], dp
     assert not any(x["applicable"] for c in tree if c["code"] == "NAGGING" for x in c["checks"])
+    cs = next(c for c in tree if c["code"] == "CONFIRM_SHAMING")
+    assert [x["id"] for x in cs["checks"] if x["applicable"]] == ["CS-001"], cs
+    assert all(x["reason"] for c in tree for x in c["checks"] if not x["applicable"])
+    assert len(u.get("/frameworks").json()) >= 1
     found = u.get(f"/orgs/{org}/marketplace-connections/{meesho['id']}/listings?q=MSH-7781").json()
     pick = [x["id"] for x in found if x["external_id"] in ("MSH-77814", "MSH-77816")]
     assert len(pick) == 2

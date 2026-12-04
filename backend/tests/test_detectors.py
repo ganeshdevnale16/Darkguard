@@ -174,3 +174,13 @@ def test_stated_charge_in_listing_text():
     assert [x["amount"] for x in dets[0].facts["charges"]] == ["₹49"]
     clean = cap(0, "flipkart://listing/X", journey="listings", text="Laptop sleeve ₹899. Free delivery, no extra charges.")
     assert detect([clean], ["DRIP_PRICING"])[0] == []
+
+
+def test_confirm_shaming_in_listing_text():
+    c = cap(0, "amazon_in://listing/X", journey="listings",
+            text="Wrist rest set. Add 1-year protection for your desk? No thanks, I prefer paying full price for repairs.")
+    d = detect([c], ["CONFIRM_SHAMING"])[0]
+    assert len(d) == 1 and d[0].rules == ["CS-001:v1"] and d[0].legal_review
+    assert d[0].facts["decline_label"].startswith("No thanks")
+    neutral = cap(0, "amazon_in://listing/Y", journey="listings", text="Add protection? No thanks.")
+    assert detect([neutral], ["CONFIRM_SHAMING"])[0] == []

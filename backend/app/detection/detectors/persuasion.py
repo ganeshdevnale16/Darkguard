@@ -83,8 +83,11 @@ def detect_false_urgency(ctx: DetectorContext) -> list[Detection]:
     return out
 
 
+SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
+
+
 def detect_confirm_shaming(ctx: DetectorContext) -> list[Detection]:
-    out = []
+    out = _listing_shaming(ctx)
     for cap in ctx.captures:
         candidates = {}
         for i, c in enumerate(cap.data.get("controls", [])):
@@ -116,4 +119,29 @@ def detect_confirm_shaming(ctx: DetectorContext) -> list[Detection]:
                 journey=cap.journey, legal_review=not lex, critical_journey=is_critical(cap.url, cap.journey),
                 limitations="Tone is judged from wording only; brand voice and context may change how it reads.",
                 signals={"lexicon_match": lex, "ai": a} if a else {"lexicon_match": lex}))
+    return out
+
+
+def _listing_shaming(ctx: DetectorContext) -> list[Detection]:
+    """CS-001 on marketplace listing text (no buttons there): a decline phrase written with shaming wording,
+    e.g. 'Add protection? No thanks, I prefer paying full price.'"""
+    out = []
+    if not ctx.on("CS-001"):
+        return out
+    for cap in ctx.captures:
+        if cap.journey != "listings":
+            continue
+        for sentence in SENTENCE_SPLIT_RE.split(cap.data.get("text", "")):
+            s = sentence.strip()
+            parts = re.split(r"\?\s+", s)  # "Add protection? No thanks, ..." -> decline part after the question
+            decline = parts[-1]
+            if not (DECLINE_CUE.search(decline) and SHAME_RE.search(decline)):
+                continue
+            out.append(Detection(
+                category="CONFIRM_SHAMING", url=cap.url, key="listing|" + norm(decline)[:80],
+                facts={"step": cap.label, "decline_label": decline, "accept_label": parts[0] if len(parts) > 1 else None,
+                       "in_popup": False, "source": "listing text"},
+                rules=["CS-001:v1"], confidence=0.7, evidence_ids=cap.evidence_ids, journey=cap.journey,
+                legal_review=True, critical_journey=False,
+                limitations="Found in listing text, not on a button; how the choice is shown to shoppers was not seen."))
     return out

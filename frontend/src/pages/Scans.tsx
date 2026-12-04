@@ -56,7 +56,7 @@ export function Scans() {
 type Check = { id: string; name: string; description: string; available: boolean; applicable: boolean; reason: string | null; needs_ai: boolean };
 type CheckCategory = { code: string; name: string; annexure_item: number; detector_available: boolean; checks: Check[] };
 type Listing = { id: string; external_id: string; title: string; price: number | null; mrp: number | null; demo: boolean };
-const FRAMEWORK = "IN-CCPA-2023";
+type Framework = { framework: string; title: string; version: string; status: string };
 const inr = (v: number | null) => (v == null ? "—" : `₹${v.toLocaleString("en-IN")}`);
 
 export function NewScan() {
@@ -74,13 +74,15 @@ export function NewScan() {
   const [device, setDevice] = useState("desktop");
   const [maxPages, setMaxPages] = useState(10);
   const [useAi, setUseAi] = useState(true);
+  const [framework, setFramework] = useState("IN-CCPA-2023");
+  const fws = useLoad<Framework[]>(() => get("/frameworks"), []);
   const a = useAction();
   const asset = verified.find((x: any) => x.id === assetId);
   const connId: string | null = asset?.marketplace_connection_id ?? null;
   const base = asset?.base_url?.replace(/\/$/, "") ?? "https://example.com";
   const needsJourney = !connId && ["checkout", "subscription", "journey"].includes(type);
   const context = connId ? "listings" : type;
-  const tree = useLoad<CheckCategory[]>(() => get(`/orgs/${org!.id}/frameworks/${FRAMEWORK}/checks${qs({ scan_type: context })}`), [org?.id, context]);
+  const tree = useLoad<CheckCategory[]>(() => get(`/orgs/${org!.id}/frameworks/${framework}/checks${qs({ scan_type: context })}`), [org?.id, context, framework]);
   const applicable = (tree.data ?? []).flatMap((c) => c.checks.filter((k) => k.applicable).map((k) => k.id));
 
   useEffect(() => {
@@ -99,7 +101,7 @@ export function NewScan() {
         <form className="card max-w-4xl space-y-4" onSubmit={(e) => {
           e.preventDefault();
           a.run(async () => {
-            const body: any = { asset_id: assetId, framework: FRAMEWORK, categories: chosenCats, rules, use_ai: useAi };
+            const body: any = { asset_id: assetId, framework, categories: chosenCats, rules, use_ai: useAi };
             if (connId) body.listing_ids = skus;
             else {
               Object.assign(body, { scan_type: type, device, max_pages: maxPages });
@@ -133,13 +135,28 @@ export function NewScan() {
 
           <div className="grid gap-3 md:grid-cols-3">
             {!connId && type === "website" && <Field label="Max pages"><input className="input" type="number" min={1} max={100} value={maxPages} onChange={(e) => setMaxPages(Number(e.target.value))} /></Field>}
-            <Field label="Framework"><select className="input" disabled><option>India — CCPA Dark Patterns Guidelines 2023 (draft pack)</option></select></Field>
+            <Field label="Framework" hint={(fws.data ?? []).length === 1 ? "More frameworks (EU, US) will appear here as their rule packs are added." : undefined}>
+              <select className="input" value={framework} onChange={(e) => setFramework(e.target.value)}>
+                {(fws.data ?? [{ framework: "IN-CCPA-2023", title: "India — CCPA Dark Patterns Guidelines 2023", version: "", status: "DRAFT" }]).map((f) => (
+                  <option key={f.framework} value={f.framework}>{f.title}{f.status === "DRAFT" ? " (draft pack)" : ""}</option>
+                ))}
+              </select>
+            </Field>
             <label className="flex items-center gap-2 pt-5 text-sm"><input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} /> Use configured AI provider for signals and explanations</label>
           </div>
 
           <ErrorBox error={tree.error} onRetry={tree.reload} />
           {tree.loading ? <Loading label="Loading checks…" /> : tree.data && (
-            <CheckTree tree={tree.data} selected={rules} onChange={setRules} useAi={useAi} />
+            <>
+              {connId && (
+                <p className="rounded-md bg-mist px-3 py-2 text-xs text-slate-600">
+                  SKU scans read each listing's text (title, description, price) from the connected account. Checks that need a browser
+                  on cart, checkout or sign-up pages, or a page reload, are greyed out here. Run those on your website asset with a
+                  Checkout or Subscription scan.
+                </p>
+              )}
+              <CheckTree tree={tree.data} selected={rules} onChange={setRules} useAi={useAi} title={(fws.data ?? []).find((f) => f.framework === framework)?.title ?? framework} />
+            </>
           )}
 
           <ErrorBox error={a.error} />
@@ -163,7 +180,7 @@ function TriCheckbox({ checked, indeterminate, disabled, onChange }: { checked: 
 }
 
 /** Framework → category → individual checks. Checks that cannot run in this scan type are shown greyed with the reason. */
-function CheckTree({ tree, selected, onChange, useAi }: { tree: CheckCategory[]; selected: string[]; onChange: (v: string[]) => void; useAi: boolean }) {
+function CheckTree({ tree, selected, onChange, useAi, title }: { tree: CheckCategory[]; selected: string[]; onChange: (v: string[]) => void; useAi: boolean; title: string }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [showPlanned, setShowPlanned] = useState(false);
   const sel = new Set(selected);
@@ -177,7 +194,7 @@ function CheckTree({ tree, selected, onChange, useAi }: { tree: CheckCategory[];
   return (
     <fieldset className="rounded-md border border-slate-200">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-mist px-3 py-2">
-        <legend className="text-xs font-semibold text-slate-600">Checks · India CCPA Dark Patterns Guidelines 2023</legend>
+        <legend className="text-xs font-semibold text-slate-600">Checks · {title}</legend>
         <div className="flex items-center gap-3 text-xs">
           <button type="button" className="text-navy hover:underline" onClick={() => onChange(allIds)}>Select all</button>
           <button type="button" className="text-navy hover:underline" onClick={() => onChange([])}>Clear</button>

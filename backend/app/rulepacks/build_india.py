@@ -63,7 +63,7 @@ CHECKS = {
   ("BS-002", "Add-on appears in cart without an add action", "A new paid line item shows up between steps without the user adding it.", ["journey"], False),
  ],
  "CONFIRM_SHAMING": [
-  ("CS-001", "Decline option uses shaming wording", "Decline text matches the guilt/shame lexicon (English and Hindi).", ["web"], False),
+  ("CS-001", "Decline option uses shaming wording", "Decline text matches the guilt/shame lexicon (English and Hindi), on buttons or in listing text.", ["web", "listing"], False),
   ("CS-002", "AI flags decline wording as manipulative", "The configured AI provider scores the decline text as manipulative.", ["web"], True),
  ],
  "DRIP_PRICING": [
