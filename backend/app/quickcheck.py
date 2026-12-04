@@ -288,7 +288,7 @@ def run_quick_check(db: Session, org_id, user_id, url: str, product: dict, use_a
 
     notes = [why]
     try:
-        result = JourneyRunner([host], max_seconds=90).run(
+        result = JourneyRunner([host], max_seconds=120, nav_timeout_ms=45000).run(
             [{"name": "quick_check", "steps": [{"action": "goto", "url": url, "label": "Product page"}]}])
     except (ManualIntervention, BlockedTarget) as e:
         scan.state, scan.failure_code = "needs_manual_intervention", "blocked"
@@ -297,7 +297,16 @@ def run_quick_check(db: Session, org_id, user_id, url: str, product: dict, use_a
         return scan
     if not result.captures:
         scan.state, scan.failure_code = "failed", "page_not_loaded"
-        scan.failure_reason = ("; ".join(result.notes)[:400] or "the page could not be loaded") + ". " + PASTE_HINT
+        timed_out = any("Timeout" in n for n in result.notes)
+        if is_marketplace(url):
+            scan.failure_reason = (f"{host} did not let an automated browser load the page"
+                                   f"{' (no response within 45 seconds)' if timed_out else ''}. This is normal for "
+                                   f"marketplaces, and DarkGuard does not get around it. {PASTE_HINT}")
+        elif timed_out:
+            scan.failure_reason = ("The page did not load within 45 seconds (slow site, or it blocks automated "
+                                   f"browsers). Try again once, or: {PASTE_HINT}")
+        else:
+            scan.failure_reason = ("; ".join(result.notes)[:400] or "the page could not be loaded") + ". " + PASTE_HINT
         scan.finished_at, scan.notes = datetime.now(UTC), notes + result.notes
         return scan
     caps = store_captures(db, org_id, scan.id, result.captures)

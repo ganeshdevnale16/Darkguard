@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { blobUrl, get, post, upload } from "../api";
 import { useAuth } from "../auth";
 import { Badge, Empty, ErrorBox, Field, Loading, Page, Table, fmtDate, short, useAction, useLoad } from "../components/ui";
@@ -41,12 +41,13 @@ export function QuickChecks() {
   const { org, can } = useAuth();
   const nav = useNavigate();
   const list = useLoad(() => get<any[]>(`/orgs/${org!.id}/quick-checks`), [org?.id]);
-  const [url, setUrl] = useState("");
+  const [sp] = useSearchParams();
+  const [url, setUrl] = useState(sp.get("url") ?? "");
   const [product, setProduct] = useState<Record<string, string>>({});
   const [attest, setAttest] = useState(false);
   const [useAi, setUseAi] = useState(true);
-  const [mode, setMode] = useState<"browser" | "pasted">("browser");
-  const [touchedMode, setTouchedMode] = useState(false);
+  const [mode, setMode] = useState<"browser" | "pasted">(sp.get("mode") === "pasted" ? "pasted" : "browser");
+  const [touchedMode, setTouchedMode] = useState(sp.has("mode"));
   const [pageText, setPageText] = useState("");
   const [shot, setShot] = useState<File | null>(null);
   const a = useAction();
@@ -169,7 +170,12 @@ export function QuickCheckDetail() {
         <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{c.mode === "pasted" ? "page text and screenshot supplied by the user" : "page opened by DarkGuard"}</span>
         {r.title && <span className="text-slate-500">Page title: {r.title}</span>}
       </div>
-      {c.failure_reason && <div className="card border-amber-300 bg-amber-50 text-sm">{c.failure_reason}</div>}
+      {c.failure_reason && (
+        <div className="card space-y-2 border-amber-300 bg-amber-50 text-sm">
+          <p>{c.failure_reason}</p>
+          {c.mode !== "pasted" && <Link className="btn" to={`/quick-check?mode=pasted&url=${encodeURIComponent(c.url)}`}>Check this link by pasting the page</Link>}
+        </div>
+      )}
       {!!r.fields?.length && (
         <div className="card">
           <h2 className="mb-2 font-semibold text-navy">Product details: your data vs the page</h2>
@@ -216,6 +222,7 @@ export function QuickCheckDetail() {
           </Table>
         </div>
       )}
+      {c.state === "completed" && (<>
       <div className="card">
         <h2 className="mb-2 font-semibold text-navy">Potential dark patterns on this page</h2>
         {!c.findings?.length ? <p className="text-sm text-slate-600">None detected on this page. Checkout and subscription patterns need a journey scan of a verified asset.</p> : (
@@ -237,6 +244,7 @@ export function QuickCheckDetail() {
         <p className="mt-2 text-xs text-slate-500">{c.mode === "pasted" ? "The pasted text, the screenshot and this report" : "Screenshot, page HTML and this report"} are stored as SHA-256 hashed evidence (see Evidence).</p>
         {!!c.notes?.length && <ul className="mt-2 list-disc pl-5 text-xs text-slate-500">{c.notes.map((n: string, i: number) => <li key={i}>{n}</li>)}</ul>}
       </div>
+      </>)}
     </Page>
   );
 }

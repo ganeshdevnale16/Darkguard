@@ -84,7 +84,8 @@ class RunResult:
 
 class JourneyRunner:
     def __init__(self, allowed_hosts: list[str], device: str = "desktop", locale: str = "en-IN",
-                 max_seconds: int | None = None, log=None):
+                 max_seconds: int | None = None, log=None, nav_timeout_ms: int = 20000):
+        self.nav_timeout_ms = nav_timeout_ms
         self.allowed = [h.lower() for h in allowed_hosts]
         self.device, self.locale = device, locale
         self.deadline = time.monotonic() + (max_seconds or get_settings().scan_timeout_seconds)
@@ -170,6 +171,7 @@ class JourneyRunner:
         page = ctx.new_page()
         page.on("download", lambda d: self.result.downloads.append({"url": d.url, "suggested_filename": d.suggested_filename}))
         page.set_default_timeout(20000)
+        page.set_default_navigation_timeout(self.nav_timeout_ms)
         return ctx, page
 
     def _run_journey(self, browser, journey: dict):
