@@ -1,7 +1,8 @@
 """Quick Check API: check one public product page against entered product details, with proof."""
+import json
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -10,7 +11,7 @@ from app.api.deps import OrgContext, get_db, require
 from app.api.findings import finding_out
 from app.core import audit
 from app.models import Finding, ScanJob
-from app.quickcheck import FIELDS, QuickCheckRefused, run_quick_check
+from app.quickcheck import FIELDS, QuickCheckRefused, run_pasted_check, run_quick_check
 from app.scanner.ssrf import BlockedTarget
 
 router = APIRouter(tags=["quick-check"])
@@ -38,7 +39,7 @@ class QuickCheckIn(BaseModel):
 def _out(db: Session, s: ScanJob, full: bool = False) -> dict:
     cfg = s.config or {}
     report = cfg.get("report") or {}
-    out = {"id": str(s.id), "url": cfg.get("url"), "state": s.state, "created_at": s.created_at,
+    out = {"id": str(s.id), "url": cfg.get("url"), "mode": cfg.get("mode", "browser"), "state": s.state, "created_at": s.created_at,
            "finished_at": s.finished_at, "findings_count": s.findings_count, "failure_reason": s.failure_reason,
            "product_name": (cfg.get("product") or {}).get("name"),
            "summary": {r: sum(1 for f in report.get("fields", []) if f["result"] == r)
@@ -67,6 +68,34 @@ def create(body: QuickCheckIn, ctx: OrgContext = Depends(require("scan.start")),
         raise HTTPException(422, f"this address cannot be checked: {e}")
     audit.record(db, ctx.audit, "quick_check.run", org_id=ctx.org_id, resource_type="scan", resource_id=scan.id,
                  after={"url": body.url, "state": scan.state, "attested": True})
+    return _out(db, scan, full=True)
+
+
+@router.post("/orgs/{org_id}/quick-checks/pasted", status_code=201)
+async def create_pasted(url: str = Form(...), page_text: str = Form(...), product: str = Form("{}"),
+                        attest: bool = Form(False), use_ai: bool = Form(True), screenshot: UploadFile | None = File(None),
+                        ctx: OrgContext = Depends(require("scan.start")), db: Session = Depends(get_db)):
+    """For sites that block automated visits (Amazon, Flipkart, ...): the user copies the page text from their own
+    browser and attaches a screenshot; DarkGuard runs the same comparison and checks on it."""
+    if not attest:
+        raise HTTPException(422, "confirm that you may check this page")
+    if len(page_text) > 300_000:
+        raise HTTPException(413, "page text is too long (max 300,000 characters)")
+    try:
+        details = ProductIn(**json.loads(product or "{}")).model_dump()
+    except (ValueError, TypeError) as e:
+        raise HTTPException(422, f"invalid product details: {e}")
+    shot = None
+    if screenshot is not None and screenshot.filename:
+        shot = await screenshot.read(15 * 1024 * 1024 + 1)
+        if len(shot) > 15 * 1024 * 1024:
+            raise HTTPException(413, "screenshot is too large (max 15 MB)")
+    try:
+        scan = run_pasted_check(db, ctx.org_id, ctx.user_id, url, details, page_text, shot or None, use_ai)
+    except QuickCheckRefused as e:
+        raise HTTPException(422, str(e))
+    audit.record(db, ctx.audit, "quick_check.run", org_id=ctx.org_id, resource_type="scan", resource_id=scan.id,
+                 after={"url": scan.config.get("url"), "mode": "pasted", "screenshot": bool(shot), "attested": True})
     return _out(db, scan, full=True)
 
 

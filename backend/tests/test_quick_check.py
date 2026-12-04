@@ -60,3 +60,44 @@ def test_quick_check_with_proof(client, desknest):
     asset = next(a for a in u.get(f"/orgs/{org}/assets").json() if a["asset_type"] == "third_party_public")
     r = u.post(f"/orgs/{org}/scans", {"asset_id": asset["id"], "target_urls": [desknest + "/"]})
     assert r.status_code == 409
+
+
+def test_clean_amazon_link():
+    from app.quickcheck import clean_url, is_marketplace
+
+    u = ("https://www.amazon.in/FORIDA-Foldable-Laptop-Stand-Dissipation/dp/B0G93D3WYN/ref=asc_df_B0G93D3WYN"
+         "?mcid=f81&tag=googleshopdes-21&linkCode=df0&hvadid=7477&psc=1&gad_source=1")
+    assert clean_url(u) == "https://www.amazon.in/dp/B0G93D3WYN"
+    assert is_marketplace(u)
+    assert clean_url("https://shop.example.com/p/1?utm_source=x&variant=blue") == "https://shop.example.com/p/1?variant=blue"
+
+
+PASTED = """FORIDA Foldable Laptop Stand, Aluminium, Heat Dissipation. Visit the FORIDA Store.
+Limited time deal -52% ₹949 M.R.P.: ₹1,999 Inclusive of all taxes. Only 2 left in stock - order soon.
+Product information: Manufacturer FORIDA Enterprises, New Delhi; Country of Origin India; Item Weight 450 g;
+Net Quantity 1.0 Count. 7 days Replacement. Sold by RetailHub India."""
+
+
+def test_pasted_page_check(client):
+    u = register(client, "Paster")
+    org = make_org(u, "Paste Org")
+    data = {"url": "https://www.amazon.in/FORIDA-Foldable/dp/B0G93D3WYN/ref=x?tag=abc", "page_text": PASTED,
+            "attest": "true", "use_ai": "false",
+            "product": '{"name": "FORIDA Foldable Laptop Stand", "mrp": "1999", "selling_price": "999", '
+                       '"country_of_origin": "India", "seller": "RetailHub India"}'}
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+    r = u.c.post(f"/api/v1/orgs/{org}/quick-checks/pasted", data=data, files={"screenshot": ("shot.png", png, "image/png")},
+                 headers=u.h())
+    assert r.status_code == 201, r.text
+    qc = r.json()
+    assert qc["mode"] == "pasted" and qc["url"] == "https://www.amazon.in/dp/B0G93D3WYN"
+    res = {f["field"]: f for f in qc["report"]["fields"]}
+    assert res["mrp"]["result"] == "match" and res["name"]["result"] == "match"
+    assert res["selling_price"]["result"] == "not_found" and "₹949" in res["selling_price"]["note"]
+    assert res["country_of_origin"]["result"] == "match" and res["seller"]["result"] == "match"
+    assert qc["report"]["screenshot_evidence_id"]
+    assert "FALSE_URGENCY" in {f["category_code"] for f in qc["findings"]}
+    # a non-image file is refused
+    r = u.c.post(f"/api/v1/orgs/{org}/quick-checks/pasted", data=data,
+                 files={"screenshot": ("x.exe", b"MZ" + b"0" * 20, "application/octet-stream")}, headers=u.h())
+    assert r.status_code == 422

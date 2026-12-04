@@ -42,8 +42,13 @@ wrong MRP (e.g. 3499) on purpose to show a mismatch. With an AI provider set up,
 quotes are accepted only if they really appear on the page.
 
 For stores you don't own, only that one public page is opened (no clicks or logins), robots.txt is respected and
-CAPTCHAs stop the check. Amazon and Flipkart pages usually block automated visits; use the seller API connections
-or upload screenshots there.
+CAPTCHAs stop the check.
+
+**Amazon / Flipkart / Meesho links:** these sites block automated visits, so pick **"I'll paste the page"** (chosen
+automatically for those links): open the product in your browser, scroll to "Product information", press Ctrl+A,
+Ctrl+C, paste into *Page text*, attach a screenshot (Win+Shift+S), fill the details, Run check. Same comparison,
+quoted proof and dark-pattern checks; the text and screenshot are stored as hashed evidence marked "supplied by
+the user". The long ad link is cleaned to `amazon.in/dp/<ASIN>`.
 
 ## B. The demo workspace (about 10 minutes)
 

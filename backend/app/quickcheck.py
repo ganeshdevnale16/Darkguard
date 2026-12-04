@@ -206,10 +206,68 @@ def _asset_for(db: Session, org_id, url: str, user_id) -> DigitalAsset:
     return a
 
 
+MARKETPLACE_HOSTS = ("amazon.", "flipkart.com", "meesho.com", "myntra.com", "nykaa.com", "ajio.com", "jiomart.com")
+TRACKING = re.compile(r"^(utm_|gclid|gad_|gbraid|wbraid|fbclid|hv|mcid|tag$|linkcode|ref_?$|psc$|th$|smid$|pd_rd)", re.I)
+PASTE_HINT = ("Use 'I'll paste the page' in Quick Check: open the page in your own browser, copy its text and add a "
+              "screenshot.")
+
+
+def clean_url(url: str) -> str:
+    """Drops ad/tracking parameters; Amazon links become the canonical /dp/<ASIN> address."""
+    parts = urlsplit(url.strip())
+    m = re.search(r"/(?:dp|gp/product)/([A-Z0-9]{10})", parts.path)
+    if m and "amazon." in parts.netloc:
+        return f"{parts.scheme}://{parts.netloc}/dp/{m.group(1)}"
+    query = "&".join(q for q in parts.query.split("&") if q and not TRACKING.match(q.split("=")[0]))
+    return parts._replace(query=query, fragment="").geturl()
+
+
+def is_marketplace(url: str) -> bool:
+    host = normalise_host(url)
+    return any(h in host for h in MARKETPLACE_HOSTS)
+
+
+def _new_scan(db, org_id, asset, user_id, url, product, use_ai, source) -> ScanJob:
+    pack = load_pack("IN-CCPA-2023")
+    scan = ScanJob(org_id=org_id, asset_id=asset.id, scan_type="public_page", framework=pack["framework"],
+                   framework_version=pack["version"], state="running", started_at=datetime.now(UTC), progress=10,
+                   triggered_by=user_id, config={"source": "quick_check", "mode": source, "url": url, "product": product,
+                                                  "use_ai": use_ai, "attested_by": str(user_id)})
+    db.add(scan)
+    db.flush()
+    return scan
+
+
+def _finish(db, scan: ScanJob, asset, caps, *, text: str, links: list[str], title: str | None, url: str,
+            screenshot_id: str | None, dom_id: str | None, product: dict, use_ai: bool, user_id, notes: list[str],
+            source: str) -> ScanJob:
+    detections, dnotes = detect(caps)
+    diff = persist(db, scan, detections, use_ai=use_ai)
+    report = {
+        "url": url, "title": title, "source": source, "screenshot_evidence_id": screenshot_id,
+        "dom_evidence_id": dom_id, "fields": compare(product, text),
+        "label_checks": run_label_checks(LABEL_CHECKS, text, links, {}),
+        "ai": ai_compare(db, scan.org_id, scan.id, product, text) if use_ai else None,
+        "checked_at": datetime.now(UTC).isoformat(),
+    }
+    ev = storage.store(db, org_id=scan.org_id, scan_id=scan.id, evidence_type="extracted_text",
+                       source="scanner" if source == "browser" else "manual_upload",
+                       data=json.dumps(report, ensure_ascii=False, default=str).encode(), content_type="application/json",
+                       url=url, meta={"kind": "quick_check_report"}, captured_by=user_id)
+    report["report_evidence_id"] = str(ev.id)
+    scan.config = {**scan.config, "report": report}
+    scan.state, scan.progress, scan.finished_at = "completed", 100, datetime.now(UTC)
+    scan.pages_captured, scan.findings_count, scan.diff = len(caps), len(detections), diff
+    scan.notes = notes + [n for n in dnotes if "drip pricing" not in n]
+    asset.last_scanned_at = scan.finished_at
+    return scan
+
+
 def run_quick_check(db: Session, org_id, user_id, url: str, product: dict, use_ai: bool = True) -> ScanJob:
     url = url.strip()
     if not re.match(r"^https?://", url, re.I):
         raise QuickCheckRefused("enter a full link starting with https://")
+    url = clean_url(url)
     host = normalise_host(url)
     check_url(url, [host])
     asset = _asset_for(db, org_id, url, user_id)
@@ -220,15 +278,8 @@ def run_quick_check(db: Session, org_id, user_id, url: str, product: dict, use_a
     else:
         ok, why = _robots_allows(url)
         if not ok:
-            raise QuickCheckRefused(f"{why}. Ask the store owner for access, use the marketplace's official seller API, "
-                                    "or upload screenshots as evidence.")
-    pack = load_pack("IN-CCPA-2023")
-    scan = ScanJob(org_id=org_id, asset_id=asset.id, scan_type="public_page", framework=pack["framework"],
-                   framework_version=pack["version"], state="running", started_at=datetime.now(UTC), progress=10,
-                   triggered_by=user_id, config={"source": "quick_check", "url": url, "product": product,
-                                                  "use_ai": use_ai, "attested_by": str(user_id)})
-    db.add(scan)
-    db.flush()
+            raise QuickCheckRefused(f"{why}, so DarkGuard will not open it automatically. {PASTE_HINT}")
+    scan = _new_scan(db, org_id, asset, user_id, url, product, use_ai, "browser")
     db.commit()  # the scan row exists even if the browser fails below
 
     from app.scanner.browser import ManualIntervention
@@ -240,34 +291,59 @@ def run_quick_check(db: Session, org_id, user_id, url: str, product: dict, use_a
         result = JourneyRunner([host], max_seconds=90).run(
             [{"name": "quick_check", "steps": [{"action": "goto", "url": url, "label": "Product page"}]}])
     except (ManualIntervention, BlockedTarget) as e:
-        scan.state, scan.failure_code, scan.failure_reason = "needs_manual_intervention", "blocked", str(e)[:500]
+        scan.state, scan.failure_code = "needs_manual_intervention", "blocked"
+        scan.failure_reason = f"{str(e)[:400]}. {PASTE_HINT}"
         scan.finished_at, scan.notes = datetime.now(UTC), notes + [str(e)]
         return scan
     if not result.captures:
         scan.state, scan.failure_code = "failed", "page_not_loaded"
-        scan.failure_reason = "; ".join(result.notes)[:500] or "the page could not be loaded"
+        scan.failure_reason = ("; ".join(result.notes)[:400] or "the page could not be loaded") + ". " + PASTE_HINT
         scan.finished_at, scan.notes = datetime.now(UTC), notes + result.notes
         return scan
     caps = store_captures(db, org_id, scan.id, result.captures)
     cap = result.captures[0]
-    text = cap.data.get("text", "")
     links = cap.data.get("links", []) + [c.get("href") or "" for c in cap.data.get("controls", [])]
-    detections, dnotes = detect(caps)
-    diff = persist(db, scan, detections, use_ai=use_ai)
-    report = {
-        "url": cap.url, "title": cap.data.get("title"), "screenshot_evidence_id": caps[0].evidence_ids[0],
-        "dom_evidence_id": caps[0].evidence_ids[1], "fields": compare(product, text),
-        "label_checks": run_label_checks(LABEL_CHECKS, text, links, {}),
-        "ai": ai_compare(db, org_id, scan.id, product, text) if use_ai else None,
-        "checked_at": datetime.now(UTC).isoformat(),
-    }
-    ev = storage.store(db, org_id=org_id, scan_id=scan.id, evidence_type="extracted_text", source="scanner",
-                       data=json.dumps(report, ensure_ascii=False, default=str).encode(), content_type="application/json",
-                       url=cap.url, meta={"kind": "quick_check_report"}, captured_by=user_id)
-    report["report_evidence_id"] = str(ev.id)
-    scan.config = {**scan.config, "report": report}
-    scan.state, scan.progress, scan.finished_at = "completed", 100, datetime.now(UTC)
-    scan.pages_captured, scan.findings_count, scan.diff = len(caps), len(detections), diff
-    scan.notes = notes + result.notes + [n for n in dnotes if "drip pricing" not in n]
-    asset.last_scanned_at = scan.finished_at
-    return scan
+    return _finish(db, scan, asset, caps, text=cap.data.get("text", ""), links=links, title=cap.data.get("title"),
+                   url=cap.url, screenshot_id=caps[0].evidence_ids[0], dom_id=caps[0].evidence_ids[1], product=product,
+                   use_ai=use_ai, user_id=user_id, notes=notes + result.notes, source="browser")
+
+
+SHOT_TYPES = {b"\x89PNG": "image/png", b"\xff\xd8\xff": "image/jpeg", b"RIFF": "image/webp", b"%PDF": "application/pdf"}
+
+
+def run_pasted_check(db: Session, org_id, user_id, url: str, product: dict, page_text: str,
+                     screenshot: bytes | None = None, use_ai: bool = True) -> ScanJob:
+    """Same checks on page text the user copied from their own browser (for sites that block automated visits).
+    The text and the user's screenshot are stored as hashed evidence marked as supplied by the user."""
+    url = clean_url(url) if re.match(r"^https?://", url.strip(), re.I) else ""
+    if not url:
+        raise QuickCheckRefused("enter the product page link (starting with https://) the text was copied from")
+    text = _norm(page_text)
+    if len(text) < 40:
+        raise QuickCheckRefused("paste the page text: open the product page, press Ctrl+A then Ctrl+C, and paste here")
+    shot_type = None
+    if screenshot:
+        shot_type = next((t for sig, t in SHOT_TYPES.items() if screenshot.startswith(sig)), None)
+        if not shot_type:
+            raise QuickCheckRefused("the screenshot must be a PNG, JPEG, WebP image or a PDF")
+    asset = _asset_for(db, org_id, url, user_id)
+    scan = _new_scan(db, org_id, asset, user_id, url, product, use_ai, "pasted")
+    meta = {"supplied_by": str(user_id), "how": "copied by the user from their own browser"}
+    txt_ev = storage.store(db, org_id=org_id, scan_id=scan.id, evidence_type="extracted_text", source="manual_upload",
+                           data=page_text.encode(), content_type="text/plain; charset=utf-8", url=url, meta=meta,
+                           captured_by=user_id)
+    shot_ev = None
+    if screenshot:
+        shot_ev = storage.store(db, org_id=org_id, scan_id=scan.id,
+                                evidence_type="screenshot_full" if shot_type != "application/pdf" else "document",
+                                source="manual_upload", data=screenshot, content_type=shot_type, url=url, meta=meta,
+                                captured_by=user_id)
+    from app.detection.base import Capture
+
+    ids = [str(e.id) for e in (shot_ev, txt_ev) if e]
+    caps = [Capture(0, "Product page (pasted)", "quick_check", url,
+                    {"text": text, "prices": [], "controls": [], "checkboxes": [], "timers": [], "links": []}, ids, None)]
+    notes = ["page text supplied by the user from their own browser" + ("" if screenshot else "; no screenshot attached")]
+    return _finish(db, scan, asset, caps, text=text, links=[], title=None, url=url,
+                   screenshot_id=str(shot_ev.id) if shot_ev and shot_type != "application/pdf" else None,
+                   dom_id=None, product=product, use_ai=use_ai, user_id=user_id, notes=notes, source="pasted")

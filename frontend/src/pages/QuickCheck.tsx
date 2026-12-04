@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { blobUrl, get, post } from "../api";
+import { blobUrl, get, post, upload } from "../api";
 import { useAuth } from "../auth";
 import { Badge, Empty, ErrorBox, Field, Loading, Page, Table, fmtDate, short, useAction, useLoad } from "../components/ui";
 
@@ -34,6 +34,9 @@ function Result({ value }: { value: string }) {
   return <span className={`inline-block whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium ${RESULT_STYLE[value] ?? "bg-slate-100"}`}>{RESULT_TEXT[value] ?? value}</span>;
 }
 
+const BLOCKING = /(^|\.)(amazon\.[a-z.]+|flipkart\.com|meesho\.com|myntra\.com|nykaa\.com|ajio\.com|jiomart\.com)$/i;
+const hostOf = (u: string) => { try { return new URL(u).hostname; } catch { return ""; } };
+
 export function QuickChecks() {
   const { org, can } = useAuth();
   const nav = useNavigate();
@@ -42,11 +45,29 @@ export function QuickChecks() {
   const [product, setProduct] = useState<Record<string, string>>({});
   const [attest, setAttest] = useState(false);
   const [useAi, setUseAi] = useState(true);
+  const [mode, setMode] = useState<"browser" | "pasted">("browser");
+  const [touchedMode, setTouchedMode] = useState(false);
+  const [pageText, setPageText] = useState("");
+  const [shot, setShot] = useState<File | null>(null);
   const a = useAction();
+  const marketplace = BLOCKING.test(hostOf(url));
+  useEffect(() => { if (marketplace && !touchedMode) setMode("pasted"); }, [marketplace, touchedMode]);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     a.run(async () => {
-      const r = await post<{ id: string }>(`/orgs/${org!.id}/quick-checks`, { url, product, attest, use_ai: useAi });
+      let r: { id: string };
+      if (mode === "pasted") {
+        const f = new FormData();
+        f.append("url", url);
+        f.append("page_text", pageText);
+        f.append("product", JSON.stringify(product));
+        f.append("attest", String(attest));
+        f.append("use_ai", String(useAi));
+        if (shot) f.append("screenshot", shot);
+        r = await upload<{ id: string }>(`/orgs/${org!.id}/quick-checks/pasted`, f);
+      } else {
+        r = await post<{ id: string }>(`/orgs/${org!.id}/quick-checks`, { url, product, attest, use_ai: useAi });
+      }
       nav(`/quick-check/${r.id}`);
     });
   };
@@ -57,6 +78,28 @@ export function QuickChecks() {
           <Field label="Product page link" hint="One public page, e.g. https://store.example.com/product/laptop-stand. Only this page is opened: no clicks, logins or forms.">
             <input className="input" type="url" required placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} />
           </Field>
+          <div className="flex flex-wrap gap-2 text-sm" role="radiogroup" aria-label="How to read the page">
+            {([["browser", "Open the link for me"], ["pasted", "I'll paste the page (Amazon, Flipkart, Meesho…)"]] as const).map(([v, l]) => (
+              <button type="button" key={v} role="radio" aria-checked={mode === v} onClick={() => { setMode(v); setTouchedMode(true); }}
+                className={`rounded-md border px-3 py-1.5 ${mode === v ? "border-navy bg-navy text-white" : "border-slate-300 bg-white"}`}>{l}</button>
+            ))}
+          </div>
+          {mode === "browser" && marketplace && <p className="rounded-md bg-amber-50 p-2 text-xs text-charcoal">Marketplaces usually block automated visits, and DarkGuard does not get around that. Use "I'll paste the page" for this link.</p>}
+          {mode === "pasted" && (
+            <div className="space-y-3 rounded-md border border-slate-200 bg-mist p-3">
+              <ol className="list-decimal space-y-0.5 pl-5 text-xs text-slate-600">
+                <li>Open the product link in your own browser (signed out is fine).</li>
+                <li>Click on the page, press <b>Ctrl+A</b> then <b>Ctrl+C</b> (Mac: Cmd+A, Cmd+C) and paste below. Scroll down first so "Product information" is loaded.</li>
+                <li>Take a screenshot of the page as proof (Windows: Win+Shift+S; Mac: Cmd+Shift+4) and attach it.</li>
+              </ol>
+              <Field label="Page text">
+                <textarea className="input h-40 text-xs" required value={pageText} onChange={(e) => setPageText(e.target.value)} placeholder="Paste the whole page text here" />
+              </Field>
+              <Field label="Screenshot (PNG, JPEG, WebP or PDF; recommended as proof)">
+                <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" onChange={(e) => setShot(e.target.files?.[0] ?? null)} />
+              </Field>
+            </div>
+          )}
           <div>
             <div className="mb-2 text-sm font-medium text-navy">What the page should show <span className="font-normal text-slate-500">(fill what you know; empty fields are skipped)</span></div>
             <div className="grid gap-3 md:grid-cols-3">
@@ -76,7 +119,7 @@ export function QuickChecks() {
             Also ask the AI provider (Integrations &amp; AI) for a second opinion. Its quotes are only accepted if they are really on the page.
           </label>
           <ErrorBox error={a.error} />
-          <button className="btn" disabled={a.busy}>{a.busy ? "Opening the page and checking… (up to a minute)" : "Run check"}</button>
+          <button className="btn" disabled={a.busy}>{a.busy ? (mode === "pasted" ? "Checking…" : "Opening the page and checking… (up to a minute)") : "Run check"}</button>
         </form>
       )}
       <div className="card">
@@ -87,7 +130,7 @@ export function QuickChecks() {
             {list.data.map((c) => (
               <tr key={c.id} className="hover:bg-mist">
                 <td className="td"><Link className="font-mono text-navy hover:underline" to={`/quick-check/${c.id}`}>{short(c.id)}</Link></td>
-                <td className="td max-w-xs truncate">{c.url}</td>
+                <td className="td max-w-xs truncate">{c.url}{c.mode === "pasted" && <span className="ml-1 text-xs text-slate-500">(pasted)</span>}</td>
                 <td className="td">{c.product_name ?? "—"}</td>
                 <td className="td"><Badge value={c.state} /></td>
                 <td className="td">{c.summary.match + c.summary.partial}</td>
@@ -123,6 +166,7 @@ export function QuickCheckDetail() {
       actions={<Link className="btn-ghost" to="/quick-check">New check</Link>}>
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <Badge value={c.state} /> <span>Checked {fmtDate(c.finished_at ?? c.created_at)}</span>
+        <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{c.mode === "pasted" ? "page text and screenshot supplied by the user" : "page opened by DarkGuard"}</span>
         {r.title && <span className="text-slate-500">Page title: {r.title}</span>}
       </div>
       {c.failure_reason && <div className="card border-amber-300 bg-amber-50 text-sm">{c.failure_reason}</div>}
@@ -188,9 +232,9 @@ export function QuickCheckDetail() {
         )}
       </div>
       <div className="card text-sm">
-        <h2 className="mb-2 font-semibold text-navy">Screenshot (evidence)</h2>
+        <h2 className="mb-2 font-semibold text-navy">{c.mode === "pasted" ? "Screenshot (uploaded as evidence)" : "Screenshot (evidence)"}</h2>
         {shot ? <img src={shot} alt="Captured product page" className="max-h-[48rem] rounded border border-slate-200" /> : <p className="text-slate-500">{shotId ? "Loading…" : "No screenshot."}</p>}
-        <p className="mt-2 text-xs text-slate-500">Screenshot, page HTML and this report are stored as SHA-256 hashed evidence (see Evidence).</p>
+        <p className="mt-2 text-xs text-slate-500">{c.mode === "pasted" ? "The pasted text, the screenshot and this report" : "Screenshot, page HTML and this report"} are stored as SHA-256 hashed evidence (see Evidence).</p>
         {!!c.notes?.length && <ul className="mt-2 list-disc pl-5 text-xs text-slate-500">{c.notes.map((n: string, i: number) => <li key={i}>{n}</li>)}</ul>}
       </div>
     </Page>
