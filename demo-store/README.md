@@ -21,7 +21,7 @@ patterns, and every page says so in its footer. Nothing is sold and no payment i
 ## Verify it in DarkGuard
 
 1. In DarkGuard add a digital asset with the Vercel URL and copy its verification token.
-2. On GitHub edit `demo-store/public/.well-known/darkguard-verify.txt`, replace the placeholder with the token, commit.
+2. Put the token in `TOKEN` at the top of `demo-store/build.py`, run `python demo-store/build.py`, commit (or edit `demo-store/public/.well-known/darkguard-verify.txt` on GitHub).
 3. Vercel redeploys in ~30 s. In DarkGuard click **Check** (method: well-known file).
 
 Rebuild the pages after editing `build.py`: `python demo-store/build.py`.

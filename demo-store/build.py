@@ -9,6 +9,8 @@ and every page says so in its footer. No products are sold and no payment is pos
 from pathlib import Path
 
 OUT = Path(__file__).parent / "public"
+# DarkGuard ownership-verification token for the deployed store (public by design; served as a meta tag and file).
+TOKEN = "WoQP5PQH2HhxRMeFy9m2rNKC"
 
 CSS = r"""
 *{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1d2433;background:#f7f8fa}
@@ -81,7 +83,7 @@ def icon(kind):
 def page(title, body, active=""):
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title} · DeskNest</title><meta name="description" content="DeskNest demonstration store for DarkGuard AI testing">
-<meta name="darkguard-verify" content="PASTE-DARKGUARD-TOKEN-HERE">
+<meta name="darkguard-verify" content="{TOKEN}">
 <link rel="stylesheet" href="/styles.css"></head><body>
 <div class="strip">Free delivery across India · Easy returns</div>
 <header><div class="wrap nav"><a class="logo" href="/">Desk<span>Nest</span></a>
@@ -197,7 +199,7 @@ def build():
     (OUT / "app.js").write_text(JS)
     wk = OUT / ".well-known"
     wk.mkdir(exist_ok=True)
-    (wk / "darkguard-verify.txt").write_text("PASTE-DARKGUARD-TOKEN-HERE\n")
+    (wk / "darkguard-verify.txt").write_text(TOKEN + "\n")
     (OUT / "vercel.json").write_text('{\n  "cleanUrls": true,\n  "trailingSlash": false,\n  "headers": [{"source": "/(.*)", '
                                      '"headers": [{"key": "X-Robots-Tag", "value": "noindex"}]}]\n}\n')
     (OUT / "robots.txt").write_text("User-agent: *\nDisallow: /\n")
