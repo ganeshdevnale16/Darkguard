@@ -230,7 +230,8 @@ def ai_compare(db: Session, org_id, scan_id, product: dict, text: str) -> dict |
 
 # ---------------------------------------------------------------- auto-extract
 INVISIBLE = re.compile(r"[\u200e\u200f\u200b\u00a0\ufeff]")
-STOP = (r"(?=\s+(?:and\s+|&\s+)?(?:country of origin|manufacturer|packer|importer|item (?:weight|model)|net (?:qty|quantity)|asin|"
+STOP = (r"(?=\s+(?:and\s+|&\s+)?(?:country of origin|manufacturer|manufactured by|marketed by|packed by|imported by|packer|"
+        r"importer|customer care|consumer care|best before|use by|item (?:weight|model)|net (?:qty|quantity)|asin|"
         r"generic name|best sellers|customer reviews|date first|included components|item part|brand|model|"
         r"sold by|ships from|fulfilled by|mrp|m\.r\.p|price|colour|color|material|special feature|"
         r"\d+ days|returns?|visit the)\b|[|;\n]|$)")
@@ -241,6 +242,10 @@ RULES = {
     "net_quantity": re.compile(r"\bnet\s*(?:qty|quantity|wt|weight|content)\.?\s*[:\-]?\s*:?\s*(.{1,30}?)" + STOP, re.IGNORECASE),
     "fssai_licence": re.compile(r"fssai[^0-9]{0,40}(\d{14})", re.IGNORECASE),
 }
+NET_QTY_UNIT_RE = re.compile(
+    r"\bnet\s*(?:qty|quantity|wt|weight|content)\.?\s*[:\-]?\s*:?\s*"
+    r"(\d+(?:[.,]\d+)?\s*(?:n|nos?|no\.|pcs?|pieces?|units?|u|count|pairs?|sets?|g|gm|gms|grams?|kg|mg|ml|l|ltrs?|litres?|"
+    r"liters?|cm|m|mm)\b\.?(?:\s*\([^)]{1,30}\))?)", re.IGNORECASE)
 MANDATORY = {"mrp", "net_quantity", "manufacturer", "country_of_origin"}
 
 
@@ -281,6 +286,8 @@ def extract_rules(text: str, title: str | None = None) -> dict:
     for field, rx in RULES.items():
         if field not in out and (m := rx.search(text)):
             put(field, m.group(1), m.start(), m.end())
+    if "net_quantity" not in out and (m := NET_QTY_UNIT_RE.search(text)):  # label + "1 N (one piece)" style value
+        put("net_quantity", m.group(1), m.start(), m.end())
     return out
 
 

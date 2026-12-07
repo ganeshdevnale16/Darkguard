@@ -215,3 +215,17 @@ def test_stuck_check_is_expired(client):
         s.state, s.started_at = "running", datetime.now(UTC) - timedelta(minutes=10)
     got = u.get(f"/orgs/{org}/quick-checks/{sid}").json()
     assert got["state"] == "failed" and "interrupted" in got["failure_reason"]
+
+
+def test_extract_net_quantity_when_page_text_is_one_line():
+    """Product information blocks often reach us as one line; 'Manufactured by' must end the net quantity."""
+    from app.quickcheck import extract_rules, extracted_rows
+
+    text = ("ErgoLift Aluminium Laptop Stand ₹1,499 M.R.P.: ₹2,999 (Inclusive of all taxes) Product information "
+            "MRP ₹2,999 (inclusive of all taxes) Net quantity: 1 N (one piece) Manufactured by: DeskNest Products "
+            "Private Limited, Plot 14, MIDC Bhosari, Pune 411026, Maharashtra Customer care: care@desknest.example "
+            "Country of origin: India Returns and refund policy")
+    f = extract_rules(text, "ErgoLift Aluminium Laptop Stand | DeskNest")
+    assert f["net_quantity"]["value"] == "1 N (one piece)"
+    assert f["manufacturer"]["value"].endswith("Maharashtra")
+    assert not [r for r in extracted_rows(f) if r["status"] == "missing"]
