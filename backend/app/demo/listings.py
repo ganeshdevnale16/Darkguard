@@ -2,6 +2,7 @@
 
 Images are generated once by `python -m app.demo.listings` (needs Playwright) and stored under fixture/listings.
 They are neutral listing previews labelled as demo data: no marketplace logos or branding."""
+import re
 from pathlib import Path
 
 DIR = Path(__file__).parent / "fixture" / "listings"
@@ -34,17 +35,17 @@ ITEMS = [
     ("amazon_in", "B0DESK0003", "DeskNest Wireless Vertical Ergonomic Mouse, 2.4 GHz + Bluetooth", 1199, 1999,
      "Rechargeable vertical mouse with three DPI levels and silent clicks. 1-year warranty.",
      {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "China"}, "mouse"),
-    ("amazon_in", "B0DESK0004", "DeskNest LED Desk Lamp with 15W Wireless Charger", 1899, 3499,
-     "Lightning deal ends in 02:14:09! Only 4 left in stock. Five colour modes, USB-C powered.",
+    ("amazon_in", "B0DESK0004", "DeskNest ArcticFlow Laptop Cooling Pad, 5 Fans, RGB", 1899, 3499,
+     "Lightning deal ends in 02:14:09! Only 4 left in stock. Five quiet fans, six height levels, USB powered.",
      {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "China"}, "lamp"),
-    ("amazon_in", "B0DESK0005", "DeskNest Cable Management Kit, 120 Pieces", 499, 899,
-     "Clips, sleeves and ties for a tidy desk. +₹79 installation fee applies on every order.",
+    ("amazon_in", "B0DESK0005", "DeskNest USB-C Hub and Cable Kit", 499, 899,
+     "Hub, HDMI and USB-C cables in one travel kit. +₹79 installation fee applies on every order.",
      {"Net quantity": "120 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "kit"),
-    ("amazon_in", "B0DESK0006", "DeskNest Memory-Foam Keyboard and Mouse Wrist Rest Set", 649, 999,
-     "Breathable cover, non-slip base. Add 2-year protection? No thanks, I prefer paying full price for repairs.",
+    ("amazon_in", "B0DESK0006", "DeskNest DuoTone Desk Mat with Wrist Rest", 649, 999,
+     "Vegan leather, non-slip base. Add 2-year protection? No thanks, I prefer paying full price for repairs.",
      {"Net quantity": "2 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "mat"),
-    ("amazon_in", "B0DESK0007", "DeskNest Single Monitor Arm, Gas Spring, 17-32 inch", 3299, 5999,
-     "Hurry, deal ends tonight! VESA 75/100, holds 2-9 kg, cable channel included.",
+    ("amazon_in", "B0DESK0007", "DeskNest OakLift Adjustable Laptop Riser, Walnut", 3299, 5999,
+     "Hurry, deal ends tonight! Walnut top, holds up to 8 kg, height 10-22 cm.",
      {"Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "China"}, "riser"),
     ("flipkart", "DNMOUSE03", "DeskNest SilentClick Wireless Mouse", 549, 999,
      "Only 1 left! 112 people are viewing this right now. 18-month battery life.",
@@ -52,38 +53,38 @@ ITEMS = [
     ("flipkart", "DNHUB04", "DeskNest 4-Port USB 3.0 Hub", 699, 1199,
      "Four USB 3.0 ports, 5 Gbps, aluminium body. 1-year warranty.",
      {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune"}, "hub"),
-    ("flipkart", "DNLAMP05", "DeskNest Clamp-On Architect Desk Lamp", 1299, 2199,
-     "Adjustable arm, warm and cool light. ₹99 handling charges and ₹40 packaging fee apply at checkout.",
+    ("flipkart", "DNLAMP05", "DeskNest OakLift Wooden Laptop Riser", 1299, 2199,
+     "Walnut top on an aluminium arm. ₹99 handling charges and ₹40 packaging fee apply at checkout.",
      {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "lamp"),
     ("flipkart", "DNMAT06", "DeskNest XL Desk Mat, Vegan Leather, 90 x 40 cm", 799, 1299,
      "Spill-resistant surface, stitched edges. Add a cleaning kit at 40% off? No thanks, I don't want to save money.",
      {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "mat"),
-    ("flipkart", "DNFOOT07", "DeskNest Adjustable Tilt Footrest", 1499, 2499,
-     "Deal ends in 00:04:59. Hurry, last chance! Textured surface, three height levels.",
+    ("flipkart", "DNFOOT07", "DeskNest ArcticFlow Cooling Pad, 2 Fans", 1499, 2499,
+     "Deal ends in 00:04:59. Hurry, last chance! Two large fans, three height levels.",
      {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "riser"),
-    ("meesho", "MSH-77813", "DeskNest Foldable Mobile Stand (Pack of 2)", 199, 499,
-     "Adjustable angle, fits phones and small tablets.", {"Net quantity": "2 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "stand"),
+    ("meesho", "MSH-77813", "DeskNest Mini Foldable Laptop Stand (Pack of 2)", 199, 499,
+     "Adjustable angle, fits 10-15 inch laptops.", {"Net quantity": "2 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "stand"),
     ("meesho", "MSH-77814", "DeskNest Laptop Cooling Pad, 5 Fans", 649, 1199,
      "Selling fast! Only 5 left. ₹30 platform fee extra on prepaid orders.", {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "hub"),
-    ("meesho", "MSH-77815", "DeskNest 3-Tier Desk Organiser", 349, 699,
-     "Mesh metal organiser with drawer. Get it insured? No, I'd rather risk it and stay unprotected.", {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "kit"),
+    ("meesho", "MSH-77815", "DeskNest Desk Mat, Vegan Leather", 349, 699,
+     "Spill-resistant, stitched edges. Get it insured? No, I'd rather risk it and stay unprotected.", {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "kit"),
     ("meesho", "MSH-77816", "DeskNest Wooden Monitor Riser", 549, 999,
      "Solid wood, holds up to 20 kg. ₹59 delivery charges extra.", {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune"}, "riser"),
-    ("meesho", "MSH-77817", "DeskNest Keyboard Wrist Pad", 249, 499,
+    ("meesho", "MSH-77817", "DeskNest Desk Mat with Wrist Pad", 249, 499,
      "Hurry! Price going up tomorrow. 23 people bought this in the last hour.", {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "mat"),
     ("myntra", "MYN-DN-101", "DeskNest Commuter Laptop Backpack, 15.6 inch", 1799, 3999,
      "Hurry! Only 3 left. Offer ends today. Water-resistant, USB charging port.",
      {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "bag"),
-    ("myntra", "MYN-DN-102", "DeskNest Slim Laptop Messenger Bag", 1499, 2999,
-     "Padded laptop compartment, adjustable strap.",
+    ("myntra", "MYN-DN-102", "DeskNest Commuter Slim Backpack", 1499, 2999,
+     "Padded laptop compartment, water-resistant.",
      {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "bag"),
-    ("myntra", "MYN-DN-103", "DeskNest Canvas Tote with Laptop Sleeve", 999, 1999,
-     "Cotton canvas, fits 14 inch laptops. ₹99 convenience fee applies on this order.",
+    ("myntra", "MYN-DN-103", "DeskNest ShieldPro Hard-Shell Laptop Case", 999, 1999,
+     "Hard shell, fits 14 inch laptops. ₹99 convenience fee applies on this order.",
      {"Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "bag"),
-    ("myntra", "MYN-DN-104", "DeskNest Tech Pouch Organiser", 599, 1099,
-     "Elastic loops for cables and chargers. Add gift wrap? No thanks, I'm not interested in saving.",
+    ("myntra", "MYN-DN-104", "DeskNest ShieldPro Tech Case", 599, 1099,
+     "Elastic loops for cables and chargers inside a hard shell. Add gift wrap? No thanks, I'm not interested in saving.",
      {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "India"}, "sleeve"),
-    ("myntra", "MYN-DN-105", "DeskNest Rolling Laptop Trolley Bag", 3499, 6999,
+    ("myntra", "MYN-DN-105", "DeskNest Commuter Travel Backpack, 40 L", 3499, 6999,
      "Selling fast! 52 people bought this today. ₹149 platform fee + ₹50 packaging charges.",
      {"Net quantity": "1 N", "Manufacturer": "DeskNest Retail Pvt Ltd, Pune", "Country of origin": "China"}, "bag"),
     ("myntra", "MYN-DN-106", "DeskNest Neoprene Laptop Sleeve, 14 inch", 699, 1199,
@@ -151,22 +152,49 @@ def page_text(item) -> str:
             f"Product details {rows} Listing ID {ext}. 7-day replacement policy.")
 
 
+# Product photo per demo SKU (copies of the DeskNest store photos in fixture/photos).
+PHOTO = {
+    "B0DESK0001": "ergolift-1", "B0DESK0002": "dock-1", "DNSTAND02": "oaklift-1", "DNSLEEVE1": "shieldcase-1",
+    "MSH-77812": "ergolift-2", "B0DESK0003": "ergogrip-1", "B0DESK0004": "arcticflow-1", "B0DESK0005": "dock-2",
+    "B0DESK0006": "duotone-mat-1", "B0DESK0007": "hero", "DNMOUSE03": "ergogrip-1", "DNHUB04": "dock-1",
+    "DNLAMP05": "oaklift-2", "DNMAT06": "duotone-mat-1", "DNFOOT07": "arcticflow-2", "MSH-77813": "ergolift-2",
+    "MSH-77814": "arcticflow-1", "MSH-77815": "duotone-mat-1", "MSH-77816": "oaklift-2", "MSH-77817": "duotone-mat-1",
+    "MYN-DN-101": "commuter-1", "MYN-DN-102": "commuter-2", "MYN-DN-103": "shieldcase-2", "MYN-DN-104": "shieldcase-2",
+    "MYN-DN-105": "commuter-2", "MYN-DN-106": "shieldcase-1",
+}
+
+
+def _photo(ext: str) -> str:
+    import base64
+
+    f = DIR.parent / "photos" / f"{PHOTO.get(ext, 'hero')}.jpg"
+    return "data:image/jpeg;base64," + base64.b64encode(f.read_bytes()).decode()
+
+
 def _html(item) -> str:
-    market, ext, title, price, mrp, desc, details, art = item
+    """A neutral listing preview (not any marketplace's own design), clearly marked as demo data."""
+    market, ext, title, price, mrp, desc, details, _art = item
     rows = "".join(f"<tr><td>{k}</td><td>{v}</td></tr>" for k, v in details.items())
+    off = round((1 - price / mrp) * 100) if mrp else 0
+    first = desc.split(".")[0]
+    urgent = re.search(r"hurry|only \d+ left|limited|deal|selling fast|ends|viewing|bought|price going", first, re.I)
+    badge = f'<div class="badge">{first}.</div>' if urgent else ""
     return f"""<html><head><meta charset="utf-8"><style>
 body{{margin:0;font-family:Arial,Helvetica,sans-serif;background:#fff;color:#1f2937;width:900px}}
-.top{{background:#eef2f7;padding:10px 18px;font-size:13px;color:#475569}} .wrap{{display:flex;gap:28px;padding:22px}}
-.img{{width:330px;height:300px;background:#f6f7f9;border:1px solid #e5e7eb;display:flex;align-items:center;justify-content:center}}
-h1{{font-size:22px;margin:0 0 6px}} .price{{font-size:28px;font-weight:bold;margin:10px 0 2px}}
-.mrp{{color:#6b7280;font-size:14px}} .mrp s{{margin-left:4px}} .badge{{display:inline-block;background:#fee2e2;color:#991b1b;
-padding:6px 10px;border-radius:4px;font-size:14px;margin:12px 0}} table{{border-collapse:collapse;font-size:13px;margin-top:6px}}
-td{{border:1px solid #e5e7eb;padding:5px 10px}} .desc{{font-size:14px;line-height:1.45}}</style></head><body>
-<div class="top">{MARKETS[market][1]} listing preview · DEMO DATA · listing {ext}</div>
-<div class="wrap"><div class="img"><svg width="290" viewBox="0 0 220 140">{ART[art]}</svg></div><div style="flex:1">
-<h1>{title}</h1><div style="font-size:13px;color:#2563eb">Sold by DeskNest Retail</div>
-<div class="price">₹{price:,}</div><div class="mrp">M.R.P.:<s>₹{mrp:,}</s> (Inclusive of all taxes)</div>
-<div class="badge">{desc.split('.')[0]}.</div><p class="desc">{desc}</p>
+.top{{background:#f1f5f9;padding:8px 18px;font-size:12px;color:#475569;border-bottom:1px solid #e2e8f0}}
+.wrap{{display:flex;gap:28px;padding:22px}} .img{{width:360px;height:360px;border:1px solid #e5e7eb;border-radius:6px;
+overflow:hidden;background:#fafafa}} .img img{{width:100%;height:100%;object-fit:cover}}
+h1{{font-size:21px;line-height:1.3;margin:0 0 6px;font-weight:600}} .by{{font-size:13px;color:#2563eb}}
+.price{{font-size:28px;font-weight:bold;margin:10px 0 2px}}
+.off{{color:#15803d;font-size:16px;margin-left:8px;font-weight:600}} .mrp{{color:#6b7280;font-size:13px}}
+.badge{{display:inline-block;background:#fee2e2;color:#991b1b;padding:5px 10px;border-radius:4px;font-size:13px;margin:12px 0 4px}}
+.desc{{font-size:14px;line-height:1.45}} table{{border-collapse:collapse;font-size:13px;margin-top:6px}}
+td{{border:1px solid #e5e7eb;padding:5px 10px}} td:first-child{{background:#f8fafc;color:#475569}}</style></head><body>
+<div class="top">{MARKETS[market][1]} seller listing · DEMO DATA (fictional brand) · listing {ext}</div>
+<div class="wrap"><div class="img"><img src="{_photo(ext)}" alt=""></div><div style="flex:1">
+<h1>{title}</h1><div class="by">Sold by DeskNest Retail</div>
+<div class="price">₹{price:,}<span class="off">-{off}%</span></div><div class="mrp">M.R.P.: <s>₹{mrp:,}</s> (Inclusive of all taxes)</div>
+{badge}<p class="desc">{desc}</p>
 <b style="font-size:14px">Product details</b><table>{rows}</table></div></div></body></html>"""
 
 
