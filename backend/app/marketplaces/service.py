@@ -12,6 +12,7 @@ from app.core.notify import notify
 from app.detection.base import Capture
 from app.detection.pipeline import ai_classifier, detect, persist
 from app.evidence import storage
+from app.marketplaces import labels as label_checks
 from app.marketplaces.connectors import CONNECTORS, ConnectorError, Listing
 from app.models import DigitalAsset, MarketplaceConnection, MarketplaceListing, ScanJob
 from app.rulepacks import load_pack
@@ -91,6 +92,8 @@ def sync_connection(org_id, connection_id, ctx=None) -> dict:
         return {"synced": len(items), **result}
 
 
+MARKET_NAMES = {"amazon_in": "Amazon", "flipkart": "Flipkart", "meesho": "Meesho", "myntra": "Myntra"}
+
 # Categories whose checks can read listing content (see `works_on: listing` in the rule pack).
 LISTING_CATEGORIES = ["FALSE_URGENCY", "DRIP_PRICING", "CONFIRM_SHAMING"]
 
@@ -111,6 +114,8 @@ def check_listings(db, conn: MarketplaceConnection, items: list, use_ai: bool = 
         db.flush()
     cats = [c for c in (categories or LISTING_CATEGORIES) if c in LISTING_CATEGORIES]
     caps = []
+    labels = []  # labelling checks per SKU (MRP, net quantity, manufacturer, origin, MRP vs your website)
+    refs = label_checks.website_prices(db, org_id)
     for i, it in enumerate(items):
         url = it.url or f"{conn.marketplace}://listing/{it.external_id}"
         ev = storage.store(db, org_id=org_id, scan_id=scan.id, evidence_type="extracted_text", source="marketplace_api",
@@ -134,6 +139,9 @@ def check_listings(db, conn: MarketplaceConnection, items: list, use_ai: bool = 
                 if row:
                     row.raw = {**(row.raw or {}), "image_evidence_id": str(shot.id)}
         text = (it.raw or {}).get("page_text") or f"{it.title}. {it.description or ''}"
+        res = label_checks.check_listing(text, it.title, it.mrp, refs, MARKET_NAMES.get(conn.marketplace, conn.marketplace))
+        labels.append({"sku": it.external_id, "title": it.title, "url": url, "price": it.price, "mrp": it.mrp,
+                       "evidence_ids": ev_ids, **res})
         caps.append(Capture(i, f"listing {it.external_id}", "listings", url,
                             {"text": text, "prices": [], "controls": [], "checkboxes": []}, ev_ids))
     detections, notes = detect(caps, cats, ai_classifier(db, org_id, scan.id) if use_ai else None, rules=rules) \
@@ -141,7 +149,9 @@ def check_listings(db, conn: MarketplaceConnection, items: list, use_ai: bool = 
     diff = persist(db, scan, detections, use_ai=use_ai)
     scan.state, scan.finished_at, scan.pages_captured = "completed", datetime.now(UTC), len(items)
     scan.findings_count, scan.notes, scan.diff, scan.progress = len(detections), notes, diff, 100
-    return {"detections": len(detections), "scan_id": str(scan.id)}
+    scan.config = {**(scan.config or {}), "label_checks": labels}
+    return {"detections": len(detections), "scan_id": str(scan.id),
+            "label_issues": sum(1 for x in labels if x["issues"])}
 
 
 def listing_objects(rows) -> list[Listing]:
@@ -208,7 +218,8 @@ def ensure_demo_accounts(db, org_id) -> bool:
         to_check = []
         for it in demo_listings.as_listings(market):
             row = rows.get(it.external_id)
-            if row and row.description == it.description and row.title == it.title:
+            if (row and row.description == it.description and row.title == it.title and float(row.mrp or 0) == it.mrp
+                    and (row.raw or {}).get("details") == (it.raw or {}).get("details")):
                 continue
             if not row:
                 row = MarketplaceListing(org_id=org_id, connection_id=conn.id, external_id=it.external_id,

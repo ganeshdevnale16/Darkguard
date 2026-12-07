@@ -256,10 +256,11 @@ def seed_demo_workspace(db: Session, user: User, ctx: audit.AuditContext) -> Org
     open_count = sum(1 for f in findings if f.status not in ("resolved", "false_positive", "rejected", "accepted_risk"))
     manual = {
         "LM-01": ("compliant", "MRP ₹2,999 shown with 'inclusive of all taxes' on the product page."),
-        "LM-02": ("compliant", "Net quantity '1 N (one stand)' shown in product information."),
+        "LM-02": ("gap", "No net quantity declaration on the product page (expected e.g. 'Net quantity: 1 N'). "
+                         "Add it to the product information block and the pack label."),
         "CP-02": ("in_review", "Returns page linked; checking refund timelines against the E-Commerce Rules."),
-        "CP-03": ("gap", "'Doctor recommended' and 'Guaranteed results for neck pain' have no substantiation. "
-                         "Remove the claims or attach evidence."),
+        "CP-03": ("gap", "'Reduces neck pain by 60% in 2 weeks' and 'India's No.1 laptop stand' have no supporting "
+                         "study or sales data on file. Remove the claims or attach evidence."),
         "CP-04": ("gap", "Open dark pattern findings on checkout (drip pricing, false urgency). See Findings."),
         "CP-05": ("compliant", "Manufacturer name and address and country of origin (India) are shown."),
     }

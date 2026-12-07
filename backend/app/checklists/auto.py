@@ -45,7 +45,8 @@ def net_quantity_shown(text, links, ctx):
         return {"result": "found", "matches": m}
     loose = _find(r"\b[0-9]+(\.[0-9]+)?\s*(mg|g|gm|kg|ml|l|ltr|litre)\b", text)
     return {"result": "review" if loose else "not_found", "matches": loose,
-            "detail": "a quantity appears but not labelled 'Net quantity'" if loose else "no net quantity on the page"}
+            "detail": ("no 'Net quantity' declaration; only other measurements appear (e.g. weight or capacity in the "
+                       "specifications)") if loose else "no net quantity on the page"}
 
 
 @check("manufacturer_details", "Manufacturer / packer / importer details shown")
@@ -88,7 +89,8 @@ def return_policy(text, links, ctx):
 
 CLAIM_RE = (r"\b(100\s*%\s*(safe|natural|effective|guaranteed)|cures?\b[^\n]{0,30}|guaranteed\s+results?|no\s+side[\s-]effects?|"
             r"clinically\s+proven|dermatologist[\s-]approved|miracle|permanent(ly)?\s+(removes?|cures?)|instant\s+results?|"
-            r"doctor[\s-]recommended|chemical[\s-]free|best\s+in\s+india|number\s*1|no\.?\s*1)")
+            r"doctor[\s-]recommended|chemical[\s-]free|best\s+in\s+india|number\s*1|no\.?\s*1|"
+            r"(reduces?|cuts?|improves?|boosts?|increases?|lowers?)\b[^\n]{0,40}?\d+\s*%)")
 
 
 @check("claim_language", "Claims that need substantiation")

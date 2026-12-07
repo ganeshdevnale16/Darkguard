@@ -326,6 +326,7 @@ export function ScanDetail() {
           <b>Change since previous scans:</b> {s.diff.new.length} new · {s.diff.recurring.length} recurring · {s.diff.reappeared.length} reappeared · {s.diff.not_observed.length} open findings not observed this time
         </div>
       )}
+      {!!s.config?.label_checks?.length && <LabelChecks rows={s.config.label_checks} />}
       {!!s.notes?.length && <div className="card text-sm"><b>Scan notes</b><ul className="mt-1 list-disc pl-5 text-slate-600">{s.notes.map((n: string, i: number) => <li key={i}>{n}</li>)}</ul></div>}
       <div className="card">
         <h2 className="mb-2 font-semibold text-navy">Findings from this scan</h2>
@@ -361,6 +362,43 @@ function CaptureCard({ c }: { c: any }) {
       {src ? <img src={src} alt={`Screenshot of ${c.label}`} className="mt-1 max-h-64 w-full object-cover object-top" />
         : <button className="btn-ghost mt-1" onClick={() => blobUrl(`/orgs/${org!.id}/evidence/${c.screenshot_evidence_id}/content`).then(setSrc)}>Show screenshot</button>}
       {!!c.prices.length && <div className="mt-1 text-slate-600">Prices: {c.prices.slice(0, 6).map((p: any) => `${p.label || "?"} ${p.text}`).join(" · ")}</div>}
+    </div>
+  );
+}
+
+const LABEL_COLS: [string, string][] = [["mrp_shown", "MRP"], ["net_quantity_shown", "Net quantity"],
+  ["manufacturer_details", "Manufacturer / importer"], ["country_of_origin", "Country of origin"], ["mrp_matches_website", "MRP vs your website"]];
+
+/** Labelling disclosures per marketplace SKU (Legal Metrology / E-Commerce Rules) and MRP against the brand website. */
+function LabelChecks({ rows }: { rows: any[] }) {
+  const [onlyIssues, setOnlyIssues] = useState(true);
+  const shown = rows.filter((r) => !onlyIssues || r.issues);
+  const nIssues = rows.filter((r) => r.issues).length;
+  const cell = (c: any) => !c ? <span className="text-slate-300">—</span>
+    : c.result === "found" ? <span className="text-green-700" title={c.detail || (c.matches ?? []).join(", ")}>✓</span>
+    : <span className={c.result === "review" ? "font-medium text-amber-700" : "font-medium text-red-700"} title={c.detail}>{c.result === "review" ? "Check" : "Missing"}</span>;
+  return (
+    <div className="card">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold text-navy">Labelling checks per SKU <span className="font-normal text-slate-500">({nIssues} of {rows.length} SKUs need attention)</span></h2>
+        <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={onlyIssues} onChange={(e) => setOnlyIssues(e.target.checked)} />Only SKUs with issues</label>
+      </div>
+      <p className="mb-2 text-xs text-slate-500">Legal Metrology and Consumer Protection (E-Commerce) Rules disclosures read from each listing. Hover a cell for the detail. Observations for a reviewer, not a legal conclusion.</p>
+      {!shown.length ? <p className="text-sm text-green-700">All listed SKUs show MRP, net quantity, manufacturer/importer and country of origin.</p> : (
+        <Table head={["SKU", "Title", ...LABEL_COLS.map(([, l]) => l), "What to fix"]}>
+          {shown.map((r) => {
+            const problems = LABEL_COLS.map(([k]) => r.checks[k]).filter((c) => c && c.result !== "found");
+            return (
+              <tr key={r.sku} className="align-top">
+                <td className="td font-mono text-xs">{r.sku}</td>
+                <td className="td max-w-[16rem] text-xs">{r.title}</td>
+                {LABEL_COLS.map(([k]) => <td key={k} className="td text-center text-sm">{cell(r.checks[k])}</td>)}
+                <td className="td max-w-xs text-xs text-slate-600">{problems.map((c: any) => c.detail).join("; ") || "—"}</td>
+              </tr>
+            );
+          })}
+        </Table>
+      )}
     </div>
   );
 }

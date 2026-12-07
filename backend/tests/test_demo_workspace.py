@@ -78,6 +78,22 @@ def test_demo_workspace_lifecycle(client):
     assert sku_scan["state"] == "completed" and sku_scan["pages_captured"] == 2, sku_scan
     assert sku_scan["findings_count"] == 2 and set(sku_scan["config"]["skus"]) == {"MSH-77814", "MSH-77816"}, sku_scan
     assert {f["category_name"] for f in sku_scan["findings"]} == {"Drip Pricing"}, sku_scan["findings"]
+    labels = {r["sku"]: r for r in sku_scan["config"]["label_checks"]}
+    assert labels["MSH-77816"]["checks"]["country_of_origin"]["result"] == "not_found"
+    assert labels["MSH-77814"]["issues"] == 0
+
+    # Amazon listing of the ErgoLift stand: MRP differs from the DeskNest website
+    amazon = next(c for c in conns if c["marketplace"] == "amazon_in")
+    am_asset = next(a for a in u.get(f"/orgs/{org}/assets").json() if a["marketplace_connection_id"] == amazon["id"])
+    am_rows = u.get(f"/orgs/{org}/marketplace-connections/{amazon['id']}/listings").json()
+    ergo = [x["id"] for x in am_rows if x["external_id"] in ("B0DESK0001", "B0DESK0002")]
+    r = u.post(f"/orgs/{org}/scans", {"asset_id": am_asset["id"], "listing_ids": ergo, "use_ai": False})
+    assert r.status_code == 201, r.text
+    am = {x["sku"]: x for x in u.get(f"/orgs/{org}/scans/{r.json()['id']}").json()["config"]["label_checks"]}
+    mrp = am["B0DESK0001"]["checks"]["mrp_matches_website"]
+    assert mrp["result"] == "review" and "3,499" in mrp["detail"] and "2,999" in mrp["detail"], mrp
+    assert am["B0DESK0002"]["checks"]["manufacturer_details"]["result"] == "not_found"
+
     bad = u.post(f"/orgs/{org}/scans", {"asset_id": mk_asset["id"], "listing_ids": pick, "categories": ["DRIP_PRICING"],
                                         "rules": ["FU-002"]})
     assert bad.status_code == 422, bad.text

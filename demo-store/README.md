@@ -13,9 +13,9 @@ patterns, and every page says so in its footer. Nothing is sold and no payment i
 | Subscription trap (pre-ticked "Start my DeskNest Club free trial: auto-renews monthly") | `/product` |
 | Basket sneaking (pre-ticked ₹199 warranty) | `/cart` |
 | Drip pricing (platform ₹49 + convenience ₹29 fees at checkout, then ₹19 payment handling fee) | `/checkout`, `/payment` |
-| Pre-ticked ₹10 donation and "save card", resetting "complete payment in 04:59" timer | `/payment` (test mode) |
+| Pre-ticked "save card", resetting "complete payment in 04:59" timer | `/payment` (test mode) |
 | Subscription trap (card for "free" trial, pre-ticked auto-renew, 4-step cancel vs 1-click signup) | `/club`, `/account` → `/cancel-1..3` |
-| Labelling claims for the checklist auto-check ("Doctor recommended", MRP, origin…) | `/product` |
+| Labelling for the checklist auto-check: net quantity missing on the ErgoLift page; unsubstantiated claims ("Reduces neck pain by 60% in 2 weeks", "India's No.1 laptop stand"); MRP, manufacturer, origin shown | `/product` |
 
 ## Deploy on Vercel
 

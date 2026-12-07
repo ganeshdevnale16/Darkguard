@@ -30,7 +30,8 @@ organization that shows the whole workflow. If anything live misbehaves, B works
 3. Open the scan: Drip Pricing, Basket Sneaking, False Urgency and Confirm Shaming, each with screenshots, DOM and
    SHA-256 hashed evidence. Then run **Subscription journey** for the Subscription Trap.
 4. Compliance Checklists → New review → product URL `<vercel URL>/product`, linked to the asset → **Auto-check**.
-   It reads MRP, net quantity, manufacturer, origin and flags "Doctor recommended".
+   MRP, manufacturer and origin pass; **net quantity is missing** (LM-02) and the claims "Reduces neck pain by 60% in
+   2 weeks" and "India's No.1 laptop stand" need substantiation (CP-03).
 
 ## A2. Quick Check: any store link + product details (about 3 minutes)
 
@@ -126,4 +127,18 @@ The ErgoLift product page (`/product`) deliberately shows, all on one screen:
 The checkout scan adds drip pricing (₹49 + ₹29 fees at checkout, ₹19 at payment), the pre-ticked ₹199 warranty
 in the cart, and the 4-step cancellation. Existing demo workspaces: Settings → Demo workspace → **Rebuild** to
 load the new recording.
+
+## Marketplace SKU scan: labelling issues to show
+
+Scan Engine → New scan → a marketplace asset → tick SKUs → Start. Besides dark patterns in the listing text, the scan
+shows **Labelling checks per SKU**:
+
+| SKU | Issue |
+| --- | --- |
+| Amazon B0DESK0001 (ErgoLift stand) | MRP ₹3,499 on Amazon but ₹2,999 on the DeskNest website |
+| Amazon B0DESK0002 (docking hub, imported) | No manufacturer / importer details |
+| Amazon B0DESK0007 (monitor arm) | No net quantity |
+| Flipkart DNHUB04 (USB hub) | No country of origin |
+| Meesho MSH-77816 (wooden riser) | No country of origin |
+| Myntra MYN-DN-103 (canvas tote) | No net quantity |
 

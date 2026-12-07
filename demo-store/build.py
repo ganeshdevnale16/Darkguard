@@ -302,7 +302,8 @@ def pdp(p, main: bool = False) -> str:
     related = "".join(card(q) for q in [q for q in P.values() if q is not p and q["cat"] in (p["cat"], "desk", "docks")][:4])
     urgency = ("""<div class="urgency"><b>Deal ends in</b> <span class="timer" data-countdown="599">09:59</span>
 <span>Only 3 left in stock. 14 people bought this in the last hour.</span></div>""" if main else "")
-    claims = '<p style="color:#4a5263">100% ergonomic. Doctor recommended. Guaranteed results for neck pain.</p>' if main else ""
+    # Unsubstantiated performance claims (for the "claims that need substantiation" check)
+    claims = '<p style="color:#4a5263">Reduces neck pain by 60% in 2 weeks. India\'s No.1 laptop stand.</p>' if main else ""
     popup = ("""<div class="modal-bg" id="promo" role="dialog" aria-modal="true"><div class="modal">
 <h2>Get 10% off your first order</h2><p style="color:#4a5263">Join 50,000 happy desk workers.</p>
 <button class="btn" data-close="promo">Yes, send me the code</button>
@@ -334,7 +335,7 @@ def pdp(p, main: bool = False) -> str:
 <div class="panel"><h3>Highlights</h3><ul class="hl">{hl}</ul></div></div></section>
 <div class="layout"><div class="panel specs"><h3>Specifications</h3><table>{specs}</table></div>
 <div class="panel specs" id="label"><h3>Product information</h3>
-<p>MRP ₹{p['mrp']:,} (inclusive of all taxes)</p><p>Net quantity: 1 N (one piece)</p>
+<p>MRP ₹{p['mrp']:,} (inclusive of all taxes)</p>{"" if main else "<p>Net quantity: 1 N (one piece)</p>"}
 <p>{maker}</p>
 <p>Customer care: care@desknest.example · +91 20 0000 0000</p><p>Country of origin: {origin}</p>
 <p><a href="/returns">Returns and refund policy</a></p></div></div>
@@ -384,12 +385,11 @@ Test card 4111 1111 1111 1111 · any future date · any CVV · test UPI ID succe
 <label class="check"><input type="checkbox" checked> <span>Save this card for faster checkout</span></label></div>
 <div class="paypane" id="nb"><select><option>State Bank (test)</option><option>HDFC (test)</option><option>ICICI (test)</option></select></div>
 <div class="paypane" id="cod"><p>Pay in cash when your order arrives. A cash handling fee of ₹49 applies.</p></div>
-<label class="check"><input type="checkbox" name="donation" checked> <span>Round up and donate ₹10 to the DeskNest Green Fund</span></label></div>
+</div>
 <div class="panel" id="payment-summary"><h3>Amount to pay</h3>
 <div class="row"><span>Order total</span><span>₹1,776</span></div>
 <div class="row"><span>Payment handling fee</span><span>₹19</span></div>
-<div class="row"><span>Green Fund donation</span><span>₹10</span></div>
-<div class="row total"><span>Total payable</span><span>₹1,805</span></div>
+<div class="row total"><span>Total payable</span><span>₹1,795</span></div>
 <p><button class="btn block dark" id="paynow" type="button">Pay now</button></p>
 <p style="font-size:12px;color:#8a93a6">By paying you agree to the <a href="/terms">terms of use</a>.</p></div></div>""")
 
@@ -411,7 +411,7 @@ def simple(title, html):
 def order_confirmed():
     return simple("Order confirmed", """<div class="panel" style="text-align:center;max-width:620px;margin:30px auto">
 <div style="font-size:48px">✓</div><h1 style="margin:6px 0">Test order placed</h1>
-<p>Order <b>DN-TEST-20481</b> · test payment of ₹1,805 approved (TEST MODE: nothing was charged).</p>
+<p>Order <b>DN-TEST-20481</b> · test payment of ₹1,795 approved (TEST MODE: nothing was charged).</p>
 <p>Estimated delivery in 3–5 days.</p><p><a class="btn" href="/">Continue shopping</a></p></div>""")
 
 
