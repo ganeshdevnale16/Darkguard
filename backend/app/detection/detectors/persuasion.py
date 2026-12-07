@@ -123,13 +123,14 @@ def detect_confirm_shaming(ctx: DetectorContext) -> list[Detection]:
 
 
 def _listing_shaming(ctx: DetectorContext) -> list[Detection]:
-    """CS-001 on marketplace listing text (no buttons there): a decline phrase written with shaming wording,
+    """CS-001 on text without captured buttons (marketplace listings, pasted page text): a decline phrase with shaming wording,
     e.g. 'Add protection? No thanks, I prefer paying full price.'"""
     out = []
     if not ctx.on("CS-001"):
         return out
     for cap in ctx.captures:
-        if cap.journey != "listings":
+        # listing text, or page text pasted by the user (no buttons captured)
+        if not (cap.journey == "listings" or (cap.journey == "quick_check" and not cap.data.get("controls"))):
             continue
         for sentence in SENTENCE_SPLIT_RE.split(cap.data.get("text", "")):
             s = sentence.strip()

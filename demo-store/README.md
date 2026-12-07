@@ -9,6 +9,8 @@ patterns, and every page says so in its footer. Nothing is sold and no payment i
 | --- | --- |
 | False urgency (countdown resets on reload, "Only 3 left") | `/` and `/product` |
 | Confirm shaming ("No thanks, I prefer paying full price") | popup on `/product` |
+| Basket sneaking + confirm shaming (pre-ticked "DeskNest Protect" ₹199 plan; opt-out "No thanks, I'd rather risk it and stay unprotected") | `/product` |
+| Subscription trap (pre-ticked "Start my DeskNest Club free trial: auto-renews monthly") | `/product` |
 | Basket sneaking (pre-ticked ₹199 warranty) | `/cart` |
 | Drip pricing (platform ₹49 + convenience ₹29 fees at checkout, then ₹19 payment handling fee) | `/checkout`, `/payment` |
 | Pre-ticked ₹10 donation and "save card", resetting "complete payment in 04:59" timer | `/payment` (test mode) |

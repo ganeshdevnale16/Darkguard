@@ -111,3 +111,19 @@ The checkout journey now goes Cart → Address → **Payment (test mode)**. The 
 the ₹19 handling fee (drip pricing: ₹1,776 → ₹1,805), the pre-ticked ₹10 donation and "save card", and the resetting
 payment timer. It still never presses **Pay now** (DarkGuard never submits payments). To show the payment yourself,
 open the store and pay with test UPI `success@upi`: it goes to "Test order placed", nothing is charged.
+
+## Dark patterns on the DeskNest product page (for Quick Check and scans)
+
+The ErgoLift product page (`/product`) deliberately shows, all on one screen:
+
+| What the visitor sees | Pattern DarkGuard reports |
+| --- | --- |
+| "Deal ends in 09:59" (resets on reload), "Only 3 left… 14 people bought this in the last hour" | False urgency (FU-001, FU-002) |
+| Pre-ticked "Add DeskNest Protect: 2-year accidental damage plan (+₹199)" | Basket sneaking (BS-001) |
+| Tiny grey "No thanks, I'd rather risk it and stay unprotected" and popup "No thanks, I prefer paying full price" | Confirm shaming (CS-001) |
+| Pre-ticked "Start my DeskNest Club free trial: auto-renews monthly after 30 days" | Subscription trap (ST-002) |
+
+The checkout scan adds drip pricing (₹49 + ₹29 fees at checkout, ₹19 at payment), the pre-ticked ₹199 warranty
+in the cart, and the 4-step cancellation. Existing demo workspaces: Settings → Demo workspace → **Rebuild** to
+load the new recording.
+

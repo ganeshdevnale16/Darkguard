@@ -507,20 +507,23 @@ def run_demo_check(db: Session, org_id, user_id, url: str, product: dict, use_ai
     from app.demo import listings as demo_listings
 
     item = demo_listings.for_url(url)
+    data = None
     if item:
         text, title = demo_listings.page_text(item), item[2]
         shot = demo_listings.image_path(item[1]).read_bytes()
     else:
         cap = fixture.product_page()
-        text, title = cap["data"].get("text", ""), cap["data"].get("title")
+        # The recorded browser capture (buttons, checkboxes, timers, reload), so every check runs as on a live visit.
+        data = cap["data"]
+        text, title = data.get("text", ""), data.get("title")
         shot = (fixture.DIR / f"{cap['index']:02d}.png").read_bytes()
     return run_pasted_check(db, org_id, user_id, url, product, text, screenshot=shot, use_ai=use_ai, title=title,
-                            via="demo")
+                            via="demo", capture_data=data)
 
 
 def run_pasted_check(db: Session, org_id, user_id, url: str, product: dict, page_text: str,
                      screenshot: bytes | None = None, use_ai: bool = True, title: str | None = None,
-                     via: str = "pasted") -> ScanJob:
+                     via: str = "pasted", capture_data: dict | None = None) -> ScanJob:
     """Same checks on page text the user copied from their own browser (for sites that block automated visits).
     The text and the user's screenshot are stored as hashed evidence marked as supplied by the user."""
     url = clean_url(url) if re.match(r"^https?://", url.strip(), re.IGNORECASE) else ""
@@ -552,8 +555,9 @@ def run_pasted_check(db: Session, org_id, user_id, url: str, product: dict, page
     from app.detection.base import Capture
 
     ids = [str(e.id) for e in (shot_ev, txt_ev) if e]
-    caps = [Capture(0, "Product page (pasted)", "quick_check", url,
-                    {"text": text, "prices": [], "controls": [], "checkboxes": [], "timers": [], "links": []}, ids, None)]
+    base = {"prices": [], "controls": [], "checkboxes": [], "timers": [], "links": []}
+    caps = [Capture(0, "Product page" if capture_data else "Product page (pasted)", "quick_check", url,
+                    {**base, **(capture_data or {}), "text": text}, ids, None)]
     notes = [how + ("" if screenshot else "; no screenshot attached")]
     return _finish(db, scan, asset, caps, text=text, links=[], title=title, url=url,
                    screenshot_id=str(shot_ev.id) if shot_ev and shot_type != "application/pdf" else None,

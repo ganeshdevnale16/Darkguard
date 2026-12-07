@@ -6,7 +6,9 @@ from app.detection.base import Detection, DetectorContext, norm
 AUTO_RENEW_RE = re.compile(r"auto[- ]?renew|automatically renew|renews automatically|recurring|auto[- ]?debit|autopay|"
                            r"auto[- ]?pay", re.IGNORECASE)
 TRIAL_RE = re.compile(r"free trial|try (it )?free|\d+[- ]day trial", re.IGNORECASE)
-CARD_RE = re.compile(r"card number|credit card|debit card|upi id|enter (your )?card|payment method", re.IGNORECASE)
+# A request for payment details, not just a mention ("Credit & debit cards" accepted-payments badges in a footer).
+CARD_RE = re.compile(r"card number|card details|enter (your )?(card|upi)|upi id|(add|enter|save) (a |your )?payment (method|details)|"
+                     r"(cvv|expiry date)", re.IGNORECASE)
 RENEWAL_DISCLOSURE_RE = re.compile(r"(₹|rs\.?|inr)\s*[0-9][0-9,]*(\.\d+)?\s*(/|per|a|every)\s*(month|mo|year|yr|week)|"
                                    r"(month|year|annual)ly? (fee|charge|price)\s*(of)?\s*(₹|rs|inr)", re.IGNORECASE)
 CANCEL_DONE_RE = re.compile(r"(subscription|membership|plan)? ?(has been |is )?(cancel+ed|cancellation (is )?confirmed)", re.IGNORECASE)

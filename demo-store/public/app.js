@@ -7,6 +7,11 @@ document.querySelectorAll('[data-countdown]').forEach(function (el) {
 });
 function seen(k) { try { return sessionStorage.getItem(k) === '1'; } catch (e) { return false; } }
 function remember(k) { try { sessionStorage.setItem(k, '1'); } catch (e) { /* storage unavailable */ } }
+document.querySelectorAll('[data-untick]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var cb = document.querySelector('input[name="' + b.getAttribute('data-untick') + '"]'); if (cb) cb.checked = false;
+  });
+});
 document.querySelectorAll('[data-close]').forEach(function (b) {
   var id = b.getAttribute('data-close');
   if (seen('closed:' + id)) { var m0 = document.getElementById(id); if (m0) m0.remove(); }

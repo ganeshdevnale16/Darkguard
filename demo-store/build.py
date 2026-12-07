@@ -60,6 +60,9 @@ h2.sec{font-size:26px;letter-spacing:-.5px;margin:34px 0 14px;display:flex;justi
 .offers{font-size:13px;color:var(--ink2);margin:8px 0 0;padding-left:18px}.offers li{margin:4px 0}
 .buy{display:grid;grid-template-columns:110px 1fr 1fr;gap:10px;margin:14px 0}.qty{display:flex;border:1px solid #d6d9e0;border-radius:12px;overflow:hidden;background:#fff}
 .qty button{border:0;background:#fff;width:34px;font-size:18px;cursor:pointer}.qty input{width:40px;border:0;text-align:center;font-weight:700}
+.addons{border:1px solid #f3d9b8;background:#fffaf2;border-radius:12px;padding:10px 12px;margin:12px 0;font-size:14px}
+.addons label{display:flex;gap:8px;align-items:flex-start;margin:4px 0;cursor:pointer}.addons small{color:#8b93a3}
+.addons .tiny{display:inline-block;margin:2px 0 0 26px;background:none;border:0;padding:0;color:#b4bac6;font-size:11px;cursor:pointer}
 .pin{display:flex;gap:8px;margin:10px 0}.pin input{flex:1;padding:10px 12px;border:1px solid #d6d9e0;border-radius:10px}.pin button{border:1px solid #d6d9e0;background:#fff;border-radius:10px;padding:0 14px;font-weight:600}
 .panel{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;margin:16px 0}.panel h3{margin:0 0 10px;font-size:17px}
 .specs table{width:100%;border-collapse:collapse;font-size:14px}.specs td{padding:9px 6px;border-bottom:1px solid #eef0f4;vertical-align:top}.specs td:first-child{color:var(--mute);width:38%}
@@ -98,6 +101,11 @@ document.querySelectorAll('[data-countdown]').forEach(function (el) {
 });
 function seen(k) { try { return sessionStorage.getItem(k) === '1'; } catch (e) { return false; } }
 function remember(k) { try { sessionStorage.setItem(k, '1'); } catch (e) { /* storage unavailable */ } }
+document.querySelectorAll('[data-untick]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var cb = document.querySelector('input[name="' + b.getAttribute('data-untick') + '"]'); if (cb) cb.checked = false;
+  });
+});
 document.querySelectorAll('[data-close]').forEach(function (b) {
   var id = b.getAttribute('data-close');
   if (seen('closed:' + id)) { var m0 = document.getElementById(id); if (m0) m0.remove(); }
@@ -299,6 +307,14 @@ def pdp(p, main: bool = False) -> str:
 <h2>Get 10% off your first order</h2><p style="color:#4a5263">Join 50,000 happy desk workers.</p>
 <button class="btn" data-close="promo">Yes, send me the code</button>
 <button class="decline" data-close="promo">No thanks, I prefer paying full price</button></div></div>""" if main else "")
+    # Deliberate dark patterns for the DarkGuard demo: a pre-ticked paid protection plan with a shaming opt-out
+    # (basket sneaking + confirm shaming) and a pre-ticked, auto-renewing club trial (subscription trap).
+    addons = ("""<div class="addons" id="addons">
+<label><input type="checkbox" name="protect" checked> <span><b>Add DeskNest Protect</b>: 2-year accidental damage plan (+₹199)
+<br><small>Recommended. Most customers add this.</small></span></label>
+<button type="button" class="tiny" data-untick="protect">No thanks, I'd rather risk it and stay unprotected</button>
+<label><input type="checkbox" name="club" checked> <span>Start my DeskNest Club free trial: auto-renews monthly after 30 days
+<br><small>Free delivery and early sale access.</small></span></label></div>""" if main else "")
     origin = "India" if p["kind"] in ("stand", "riser", "deskmat", "sleeve") else "China"
     maker = ("Manufactured by: DeskNest Products Private Limited, Plot 14, MIDC Bhosari, Pune 411026, Maharashtra" if origin == "India"
              else "Imported and marketed by: DeskNest Products Private Limited, Plot 14, MIDC Bhosari, Pune 411026, Maharashtra")
@@ -310,7 +326,7 @@ def pdp(p, main: bool = False) -> str:
 <div class="pricebox"><span class="price">₹{p['price']:,}</span> <span class="off">{off(p)}% off</span>
 <div class="mrp" style="margin:4px 0 0">M.R.P.: <del>₹{p['mrp']:,}</del> <span class="tax">(Inclusive of all taxes)</span></div>
 <ul class="offers"><li>No-cost EMI on orders above ₹3,000</li><li>Free delivery · 7-day replacement</li></ul></div>
-{claims}
+{claims}{addons}
 <div class="buy"><div class="qty"><button type="button">−</button><input value="1" aria-label="Quantity"><button type="button">+</button></div>
 <a class="btn" href="/cart">Add to cart</a><a class="btn dark" href="/cart">Buy now</a></div>
 <div class="pin"><input id="pin" type="text" placeholder="Enter delivery PIN code" aria-label="PIN code"><button id="pincheck" type="button">Check</button></div>

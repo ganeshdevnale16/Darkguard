@@ -184,3 +184,11 @@ def test_confirm_shaming_in_listing_text():
     assert d[0].facts["decline_label"].startswith("No thanks")
     neutral = cap(0, "amazon_in://listing/Y", journey="listings", text="Add protection? No thanks.")
     assert detect([neutral], ["CONFIRM_SHAMING"])[0] == []
+
+
+def test_trial_without_renewal_price_needs_a_payment_request():
+    footer = "Pay with UPI Credit & debit cards Net banking Cash on delivery"
+    ask = cap(0, "https://s.in/club", text="Start your free trial today. Enter your card number to continue. " + footer)
+    assert [d.rules for d in detect([ask], ["SUBSCRIPTION_TRAP"])[0]] == [["ST-003:v1"]]
+    mention = cap(0, "https://s.in/product", text="Start my DeskNest Club free trial. " + footer)
+    assert detect([mention], ["SUBSCRIPTION_TRAP"])[0] == []
