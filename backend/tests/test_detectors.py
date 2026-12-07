@@ -192,3 +192,13 @@ def test_trial_without_renewal_price_needs_a_payment_request():
     assert [d.rules for d in detect([ask], ["SUBSCRIPTION_TRAP"])[0]] == [["ST-003:v1"]]
     mention = cap(0, "https://s.in/product", text="Start my DeskNest Club free trial. " + footer)
     assert detect([mention], ["SUBSCRIPTION_TRAP"])[0] == []
+
+
+def test_drip_pricing_ignores_rows_that_only_mention_delivery():
+    caps = [cap(0, "https://s.in/product", prices=[price(1499, "Price"),
+                                                   price(3000, "Free delivery · 7-day replacement No-cost EMI on orders above")]),
+            cap(1, "https://s.in/checkout", prices=[price(1499, "Stand", True), price(49, "Platform fee", True),
+                                                    price(10, "Choose a payment method UPI Card Net banking Cash on delivery UPI ID"),
+                                                    price(1548, "Total", True)])]
+    d = detect(caps, ["DRIP_PRICING"])[0]
+    assert len(d) == 1 and [f["label"] for f in d[0].facts["late_fees"]] == ["Platform fee"]

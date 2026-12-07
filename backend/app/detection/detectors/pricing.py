@@ -12,10 +12,16 @@ ADDON_RE = re.compile(r"\b(protect\w*|insurance|warranty|donat\w*|gift wrap\w*|p
 ADD_ACTION_RE = re.compile(r"\b(add|buy|select|choose|upgrade)\b", re.IGNORECASE)
 
 
+# Rows that mention delivery/charges but are not a charge ("Free delivery · 7-day replacement", "Cash on delivery",
+# "No-cost EMI", MRP lines), and long rows that are page text rather than a price-breakdown label.
+NOT_A_FEE_RE = re.compile(r"\bfree\b|cash on delivery|\bemi\b|m\.?r\.?p|% off|inclusive of|\bno[- ]cost\b", re.IGNORECASE)
+
+
 def _fee_rows(cap):
     return [p for p in cap.data.get("prices", [])
             if p.get("value") and FEE_RE.search(p.get("label", "")) and not OPTIONAL_RE.search(p.get("label", ""))
-            and not TOTAL_RE.search(p.get("label", ""))]
+            and not TOTAL_RE.search(p.get("label", "")) and not NOT_A_FEE_RE.search(p.get("label", ""))
+            and len(p.get("label", "")) <= 60]
 
 
 def _total(cap):

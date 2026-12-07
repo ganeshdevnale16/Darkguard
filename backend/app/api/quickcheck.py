@@ -69,7 +69,7 @@ def _out(db: Session, s: ScanJob, full: bool = False) -> dict:
     if full:
         findings = db.scalars(select(Finding).where(Finding.org_id == s.org_id, Finding.last_seen_scan_id == s.id)).all()
         out.update(product=cfg.get("product"), report=report, notes=s.notes,
-                   findings=[finding_out(f, brief=True) for f in findings])
+                   findings=[_finding_reason(f) for f in findings])
     return out
 
 
@@ -149,3 +149,19 @@ def get_check(sid: uuid.UUID, ctx: OrgContext = Depends(require("finding.view"))
     if not s or s.org_id != ctx.org_id or (s.config or {}).get("source") != "quick_check":
         raise HTTPException(404, "quick check not found")
     return _out(db, s, full=True)
+
+
+def _finding_reason(f: Finding) -> dict:
+    """Brief finding plus the short reason it was flagged: what was seen and which check matched."""
+    from app.rulepacks import checks
+
+    names = {}
+    try:
+        names = {c["id"]: c["name"] for c in checks(f.framework, f.category_code)}
+    except Exception:  # unknown framework/category: show rule IDs only
+        pass
+    rules = [r.split(":")[0] for r in (f.detection_method or [])]
+    return {**finding_out(f, brief=True), "observation": f.observation,
+            "rules": [{"id": r, "name": names.get(r, r)} for r in rules],
+            "guideline_reference": (f.regulatory_reference or {}).get("guideline_reference")}
+

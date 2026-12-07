@@ -310,16 +310,24 @@ export function QuickCheckDetail() {
       <div className="card">
         <h2 className="mb-2 font-semibold text-navy">Potential dark patterns on this page</h2>
         {!c.findings?.length ? <p className="text-sm text-slate-600">None detected on this page. Checkout and subscription patterns need a journey scan of a verified asset.</p> : (
-          <Table head={["Finding", "Category", "Severity", "Status"]}>
+          <><Table head={["Category", "Why it was flagged", "Severity", "Stage", ""]}>
             {c.findings.map((f: any) => (
-              <tr key={f.id}>
-                <td className="td"><Link className="font-mono text-navy hover:underline" to={`/findings/${f.id}`}>{short(f.id)}</Link></td>
-                <td className="td">{f.category_name}</td>
+              <tr key={f.id} className="align-top">
+                <td className="td whitespace-nowrap font-medium">{f.category_name}
+                  {f.guideline_reference && <div className="text-xs font-normal text-slate-400">{f.guideline_reference}</div>}</td>
+                <td className="td max-w-xl">
+                  <div>{f.observation}</div>
+                  <div className="mt-1 text-xs text-slate-500">
+                    Check matched: {(f.rules ?? []).map((r: any) => `${r.name} (${r.id})`).join(", ") || "—"} · scanner {Math.round(f.confidence * 100)}% sure
+                  </div>
+                </td>
                 <td className="td"><Badge kind="severity" value={f.severity} /></td>
-                <td className="td"><Badge value={f.status} /></td>
+                <td className="td"><Badge kind="finding" value={f.status} /></td>
+                <td className="td whitespace-nowrap"><Link className="text-navy hover:underline" to={`/findings/${f.id}`}>Evidence & details →</Link></td>
               </tr>
             ))}
           </Table>
+          <p className="mt-2 text-xs text-slate-500">These are automated observations, not legal conclusions. A reviewer confirms or dismisses each one on the Findings page.</p></>
         )}
       </div>
       <div className="card text-sm">

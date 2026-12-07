@@ -54,6 +54,11 @@ def detect(captures: list[Capture], categories: list[str] | None = None, ai_clas
     return out, ctx.notes
 
 
+def _sentence(t: str) -> str:
+    t = t.strip()
+    return (t[:1].upper() + t[1:]).rstrip(".") + "." if t else t
+
+
 def _template_text(det: Detection, cat: dict) -> dict:
     f = det.facts
     if det.category == "DRIP_PRICING" and "late_fees" not in f:
@@ -61,19 +66,26 @@ def _template_text(det: Detection, cat: dict) -> dict:
     elif det.category == "DRIP_PRICING":
         fees = "; ".join(f"{x['label']} {x['amount']} first shown at '{x['first_seen_step']}'" for x in f["late_fees"])
         obs = f"Price started at {f['starting_price']} and the final total was {f['final_total']}. Charges that appeared late: {fees}."
+    elif det.category == "BASKET_SNEAKING" and f.get("addon_label"):
+        obs = (f"A paid add-on was already ticked before the shopper did anything: '{f['addon_label']}' "
+               f"({f.get('addon_price')}), on '{f['step']}'.")
     elif det.category == "BASKET_SNEAKING":
-        obs = (f"'{f.get('addon_label') or f.get('new_line_item')}' ({f.get('addon_price') or f.get('amount')}) was "
-               f"{f.get('state') or 'added to the cart without an add action'} at step '{f['step']}'.")
+        obs = (f"'{f.get('new_line_item')}' ({f.get('amount')}) appeared in the cart at '{f['step']}' although the "
+               "shopper never added it.")
     elif det.category == "FALSE_URGENCY":
-        obs = " ".join(f["observations"]) + (f" Claims seen: {', '.join(f['claims'][:4])}." if f.get("claims") else "")
+        obs = " ".join(_sentence(o) for o in f["observations"]) + (
+            f" Claims seen: {', '.join(repr(c) for c in f['claims'][:4])}." if f.get("claims") else "")
     elif det.category == "CONFIRM_SHAMING":
-        obs = f"The decline option reads '{f['decline_label']}'" + (f" next to '{f['accept_label']}'." if f.get("accept_label") else ".")
+        obs = (f"The option to say no is worded to make the shopper feel bad: '{f['decline_label']}'"
+               + (f" (next to '{f['accept_label']}')." if f.get("accept_label") and f.get("in_popup") else "."))
     elif det.category == "SUBSCRIPTION_TRAP":
         if "signup_clicks" in f:
             obs = (f"Signing up took {f['signup_clicks']} click(s); cancelling took {f['cancel_clicks']}"
                    + ("" if f["cancellation_confirmed"] else " and no cancellation confirmation was reached") + ".")
+        elif f.get("observation"):
+            obs = _sentence(f["observation"])
         else:
-            obs = f.get("observation") or f"'{f.get('label')}' was {f.get('state')}."
+            obs = f"An auto-renewing subscription option was already ticked before the shopper did anything: '{f.get('label')}'."
     else:
         obs = str(f)
     return {
