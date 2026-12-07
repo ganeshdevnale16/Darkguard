@@ -52,7 +52,7 @@ export default function Overview() {
                     <XAxis type="number" allowDecimals={false} />
                     <YAxis type="category" dataKey="label" width={140} tick={{ fontSize: 12 }} />
                     <Tooltip />
-                    <Bar isAnimationActive={false} dataKey="count" fill="#14243A" radius={[0, 4, 4, 0]} />
+                    <Bar isAnimationActive={false} dataKey="count" fill="#000000" radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               ) : <p className="py-8 text-center text-sm text-slate-500">No findings in this period.</p>}
@@ -67,8 +67,8 @@ export default function Overview() {
                     <YAxis yAxisId="l" allowDecimals={false} />
                     <YAxis yAxisId="r" orientation="right" domain={[0, 100]} />
                     <Tooltip />
-                    <Line isAnimationActive={false} yAxisId="l" dataKey="findings" stroke="#14243A" strokeWidth={2} />
-                    <Line isAnimationActive={false} yAxisId="r" dataKey="avg_risk" stroke="#C6A45C" strokeWidth={2} />
+                    <Line isAnimationActive={false} yAxisId="l" dataKey="findings" stroke="#000000" strokeWidth={2} />
+                    <Line isAnimationActive={false} yAxisId="r" dataKey="avg_risk" stroke="#86BC25" strokeWidth={2} />
                   </LineChart>
                 </ResponsiveContainer>
               ) : <p className="py-8 text-center text-sm text-slate-500">Not enough data yet.</p>}

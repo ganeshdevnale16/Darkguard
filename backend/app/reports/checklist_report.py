@@ -11,7 +11,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-NAVY = colors.HexColor("#14243A")
+NAVY = colors.HexColor("#000000")  # Deloitte black
 STATUS_COLOR = {"compliant": "#1E8449", "gap": "#C0392B", "not_applicable": "#7F8C8D", "in_review": "#D68910",
                 "not_started": "#5D6D7E"}
 DISCLAIMER = ("This checklist records the organisation's own compliance review. Statuses are set by named reviewers "
@@ -33,7 +33,9 @@ def build_checklist_pdf(ctx: dict) -> bytes:
     doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=12 * mm, rightMargin=12 * mm, topMargin=12 * mm,
                             bottomMargin=12 * mm, title=f"Compliance review — {r['name']}")
     c = r["counts"]
-    story = [_p("DarkGuard AI — Compliance Review", small), _p(r["name"], h1),
+    from app.reports.builders import logo_flowable
+
+    story = [logo_flowable(), _p("DarkGuard AI — Product compliance review", small), _p(r["name"], h1),
              _p(f"{org['legal_name']} · product: {r.get('product_name') or '—'} · brand: {r.get('brand') or '—'} · "
                 f"SKU: {r.get('sku') or '—'} · product types: {', '.join(r['product_types'])}", small),
              _p(f"Checklist pack {r['pack']} {r['pack_version']} ({ctx['pack']['status']}) · status: {r['status']}"
@@ -81,7 +83,7 @@ def build_checklist_xlsx(ctx: dict) -> bytes:
             "Due", "Notes", "Evidence files (SHA-256)", "Automated observation"]
     ws.append(head)
     for c in ws[1]:
-        c.font, c.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="14243A")
+        c.font, c.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="000000")
     for it in r["items"]:
         cp = it["checkpoint"]
         auto = it.get("auto_result") or {}

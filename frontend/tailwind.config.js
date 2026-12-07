@@ -3,7 +3,8 @@ export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
-      colors: { navy: "#14243A", charcoal: "#202A35", mist: "#F4F6F8", gold: "#C6A45C" },
+      // Deloitte theme: black + Deloitte green. Token names kept so every page follows the theme.
+      colors: { navy: "#000000", charcoal: "#262626", mist: "#F2F2F2", gold: "#86BC25", deepgreen: "#26890D", coolgrey: "#53565A" },
       fontFamily: { sans: ["Inter", "system-ui", "sans-serif"] },
     },
   },

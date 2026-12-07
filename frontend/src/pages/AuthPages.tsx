@@ -8,7 +8,8 @@ function Shell({ title, children }: { title: string; children: React.ReactNode }
   return (
     <div className="flex min-h-screen items-center justify-center bg-navy p-4">
       <div className="w-full max-w-sm rounded-xl bg-white p-6 shadow-xl">
-        <div className="mb-1 text-xs font-semibold uppercase tracking-widest text-gold">DarkGuard AI</div>
+        <img src="/deloitte-logo.png" alt="Deloitte" className="mb-3 h-7 w-auto" />
+        <div className="mb-1 text-xs font-semibold uppercase tracking-widest text-deepgreen">DarkGuard AI</div>
         <h1 className="mb-4 text-lg font-semibold text-navy">{title}</h1>
         {children}
       </div>

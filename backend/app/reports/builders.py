@@ -4,6 +4,7 @@ Every report states scope, methodology, rule-pack version and status, limitation
 and keeps automated observations visibly separate from human-verified facts and legal assessments."""
 import io
 from datetime import UTC, datetime
+from pathlib import Path
 
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
@@ -21,7 +22,15 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-NAVY, GOLD = colors.HexColor("#14243A"), colors.HexColor("#C6A45C")
+NAVY, GOLD = colors.HexColor("#000000"), colors.HexColor("#86BC25")  # Deloitte black + green
+LOGO = Path(__file__).parent / "assets" / "deloitte-logo.png"
+
+
+def logo_flowable():
+    """Deloitte logo for the top of PDF reports (600 x 112 px source, drawn 32 mm wide)."""
+    from reportlab.platypus import Image
+
+    return Image(str(LOGO), width=32 * mm, height=32 * mm * 112 / 600, hAlign="LEFT")
 SEV_COLORS = {"critical": "#8B1E1E", "high": "#C0392B", "medium": "#D68910", "low": "#2E86C1", "informational": "#7F8C8D"}
 REPORT_TYPES = {
     "executive_summary": "Executive Summary",
@@ -77,7 +86,7 @@ def build_pdf(ctx: dict) -> bytes:
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm, topMargin=16 * mm,
                             bottomMargin=16 * mm, title=ctx["title"], author="DarkGuard AI")
     org, pack, findings = ctx["org"], ctx["pack"], ctx["findings"]
-    story = [_p("DarkGuard AI", ss["Small"]), _p(ctx["title"], ss["H1x"]),
+    story = [logo_flowable(), _p("DarkGuard AI", ss["Small"]), _p(ctx["title"], ss["H1x"]),
              _p(f"{org['legal_name']} ({org['name']}) · generated {datetime.now(UTC):%Y-%m-%d %H:%M} UTC", ss["Small"]),
              Spacer(1, 6)]
     meta = [["Report type", REPORT_TYPES[ctx["report_type"]]],
@@ -169,7 +178,7 @@ def build_xlsx(ctx: dict) -> bytes:
                "Automated observation", "Verified technical fact", "Legal assessment", "Recommended remediation",
                "Discovered", "Due"])
     for c in fs[1]:
-        c.font, c.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="14243A")
+        c.font, c.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="000000")
     for f in ctx["findings"]:
         fs.append([str(f.get(k) or "") if k in ("id", "created_at", "due_date") else f.get(k) for k in cols])
     if ctx.get("tasks"):

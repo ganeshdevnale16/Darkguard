@@ -56,14 +56,15 @@ export default function Layout() {
   const allowed = (n: Item) => !n.perm || can(n.perm);
   const tabs = SETTINGS_TABS.filter(allowed);
   const inSettings = tabs.some((t) => pathname === t.to);
-  const link = (active: boolean) => `block rounded px-3 py-1.5 text-sm ${active ? "bg-white/10 text-white" : "hover:bg-white/5"}`;
+  const link = (active: boolean) => `block rounded border-l-4 px-3 py-1.5 text-sm ${active ? "border-gold bg-white/10 font-medium text-white" : "border-transparent hover:bg-white/5"}`;
   const unread = useLoad(async () => (org ? (await get(`/orgs/${org.id}/notifications${qs({ unread: true })}`)).length : 0), [org?.id, pathname === "/notifications"]);
 
   return (
     <div className="flex min-h-screen">
       <aside className="hidden w-60 shrink-0 flex-col bg-navy text-slate-200 md:flex">
-        <div className="px-5 py-4">
-          <div className="text-xs font-semibold uppercase tracking-widest text-gold">DarkGuard AI</div>
+        <div className="border-b border-white/10 px-5 py-4">
+          <img src="/deloitte-logo-white.png" alt="Deloitte" className="h-6 w-auto" />
+          <div className="mt-2 text-xs font-semibold uppercase tracking-widest text-gold">DarkGuard AI</div>
           <div className="text-[11px] text-slate-400">Dark pattern compliance</div>
         </div>
         <nav className="flex-1 space-y-3 px-2">
