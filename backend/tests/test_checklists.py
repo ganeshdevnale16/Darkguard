@@ -72,11 +72,14 @@ def test_review_workflow_rules_report_and_isolation(client, demo_shop):
     assert item["CP-02"]["auto_summary"] == "found" and item["CP-05"]["auto_summary"] == "found"
     assert item["CP-03"]["auto_summary"] == "review"  # "100% safe", "clinically proven"
     assert item["LM-03"]["auto_result"] is None  # document-only checkpoint
+    # the run attaches the page capture, writes the results into the notes and proposes a status
+    assert item["LM-01"]["status"] == "in_review" and item["LM-01"]["evidence"] and "[OK]" in item["LM-01"]["notes"]
+    assert item["LM-03"]["status"] == "not_started" and not item["LM-03"]["evidence"]
 
     lm1 = item["LM-01"]["id"]
     base = f"/orgs/{org}/compliance-reviews/{rid}/items"
     # cannot mark compliant without evidence; gap needs a note
-    assert analyst.patch(f"{base}/{lm1}", {"status": "compliant"}).status_code == 422
+    assert analyst.patch(f"{base}/{item['LM-03']['id']}", {"status": "compliant"}).status_code == 422
     assert analyst.patch(f"{base}/{item['LM-03']['id']}", {"status": "gap"}).status_code == 422
     # PM can contribute evidence but not decide; owner of the item cannot confirm their own item
     assert analyst.patch(f"{base}/{lm1}", {"owner_id": pm.user_id}).status_code == 200
