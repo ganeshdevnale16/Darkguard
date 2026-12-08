@@ -543,3 +543,21 @@ def remove_item(rid: uuid.UUID, iid: uuid.UUID, ctx: OrgContext = Depends(requir
                  after={"review_id": str(r.id)})
     db.delete(i)
     return {"removed": i.checkpoint_id}
+
+
+@router.delete("/orgs/{org_id}/compliance-reviews/{rid}")
+def delete_review(rid: uuid.UUID, ctx: OrgContext = Depends(require("checklist.manage")), db: Session = Depends(get_db)):
+    """Deletes a review and its items (uploaded evidence files stay in the evidence register). A signed-off review
+    must be reopened first, so a finished record is never removed by accident."""
+    r = _review(db, ctx, rid)
+    if r.status == "completed":
+        raise HTTPException(409, "this review is signed off; reopen it first if you really want to delete it")
+    items = _items(db, r.id)
+    audit.record(db, ctx.audit, "checklist.review_deleted", org_id=ctx.org_id, resource_type="compliance_review",
+                 resource_id=r.id, before={"name": r.name, "product": r.product_name, "items": len(items),
+                                           "decided": sum(1 for i in items if i.status in ("compliant", "gap", "not_applicable"))})
+    for i in items:
+        db.delete(i)
+    db.flush()
+    db.delete(r)
+    return {"deleted": str(rid)}

@@ -149,6 +149,7 @@ function NewReview() {
 export function ChecklistDetail() {
   const { id } = useParams();
   const { org, can } = useAuth();
+  const nav = useNavigate();
   const d = useLoad(() => get(`/orgs/${org!.id}/compliance-reviews/${id}`), [org?.id, id]);
   const members = useLoad(() => get(`/orgs/${org!.id}/members`), [org?.id]);
   const a = useAction();
@@ -170,6 +171,10 @@ export function ChecklistDetail() {
           <button className="btn-ghost" onClick={() => a.run(() => download(`/orgs/${org!.id}/compliance-reviews/${id}/report?format=pdf`, `compliance-review-${short(id)}.pdf`))}>PDF report</button>
           <button className="btn-ghost" onClick={() => a.run(() => download(`/orgs/${org!.id}/compliance-reviews/${id}/report?format=xlsx`, `compliance-review-${short(id)}.xlsx`))}>Excel</button>
         </>}
+        {can("checklist.manage") && !done && <button className="btn-danger" disabled={a.busy} onClick={() => {
+          if (confirm(`Delete the review "${r.name}" and its ${r.counts.total} checklist items? This cannot be undone.`))
+            a.run(async () => { await del(`/orgs/${org!.id}/compliance-reviews/${id}`); nav("/checklists"); });
+        }}>Delete</button>}
         {can("checklist.manage") && (done
           ? <button className="btn-ghost" onClick={() => act(() => post(`/orgs/${org!.id}/compliance-reviews/${id}/reopen`), "Review reopened.")}>Reopen</button>
           : <button className="btn" disabled={a.busy} onClick={() => act(() => post(`/orgs/${org!.id}/compliance-reviews/${id}/sign-off`), "Review signed off.")}>Sign off</button>)}

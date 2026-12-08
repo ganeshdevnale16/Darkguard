@@ -169,3 +169,16 @@ def test_checkpoint_library_add_edit_remove_and_review_items(client):
                        headers=owner.h()).status_code == 200
     logs = owner.get(f"/orgs/{org}/audit-logs?action=checklist.checkpoint_added").json()
     assert logs["total"] == 2
+
+
+def test_delete_review(client):
+    owner = register(client, "Delete Owner")
+    org = make_org(owner, "Delete Co")
+    pm = add_member(owner, org, client, ["product_manager"], "PM2")
+    rev = owner.post(f"/orgs/{org}/compliance-reviews", {"name": "Wrong link", "product_types": ["packaged"]}).json()
+    assert pm.delete(f"/orgs/{org}/compliance-reviews/{rev['id']}").status_code == 403
+    r = owner.delete(f"/orgs/{org}/compliance-reviews/{rev['id']}")
+    assert r.status_code == 200, r.text
+    assert owner.get(f"/orgs/{org}/compliance-reviews/{rev['id']}").status_code == 404
+    assert owner.get(f"/orgs/{org}/audit-logs?action=checklist.review_deleted").json()["total"] == 1
+
