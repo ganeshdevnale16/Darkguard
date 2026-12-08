@@ -261,6 +261,20 @@ def _page_text(db, ctx, r: ComplianceReview) -> tuple[str, list[str], str | None
         li = db.get(MarketplaceListing, r.listing_id)
         text = f"{li.title}\n{li.description or ''}\n" + json.dumps(li.raw, ensure_ascii=False)[:20000]
         return text, [], None, f"marketplace listing {li.external_id}"
+    from app.models import Organization
+
+    if db.get(Organization, ctx.org_id).is_demo:
+        # Demo workspace: read the recorded DeskNest product page (no live browsing), whatever link was entered.
+        from app.demo import fixture
+
+        cap = fixture.product_page()
+        shot = (fixture.DIR / f"{cap['index']:02d}.png").read_bytes()
+        ev = storage.store(db, org_id=ctx.org_id, scan_id=None, evidence_type="screenshot_full", data=shot,
+                           content_type="image/png", url=cap["url"], source="scanner",
+                           meta={"review_id": str(r.id), "purpose": "checklist auto-check", "demo": True})
+        data = cap["data"]
+        links = data.get("links", []) + [c.get("href") or "" for c in data.get("controls", [])]
+        return data.get("text", ""), links, str(ev.id), f"{cap['url']} (recorded demo page)"
     if not r.product_url:
         raise HTTPException(422, "add a product page URL or a marketplace listing to run automatic checks")
     if not r.asset_id:
