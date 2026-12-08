@@ -322,6 +322,24 @@ def auto_check(rid: uuid.UUID, ctx: OrgContext = Depends(require("checklist.mana
                          "checks": results}
         i.auto_summary = summarize(results)
         checked += 1
+        if i.status not in ("not_started", "in_review"):
+            continue  # a person already decided this item: keep their decision and notes
+        # Attach the page capture as evidence, write the finding into the notes, and propose a status:
+        # anything missing -> Gap; everything found -> In review (a reviewer still confirms Compliant).
+        if ev_id and ev_id not in (i.evidence_ids or []):
+            i.evidence_ids = [*(i.evidence_ids or []), ev_id]
+        lines = []
+        for c in results.values():
+            mark = {"found": "OK", "not_found": "MISSING", "review": "CHECK"}.get(c["result"], c["result"].upper())
+            what = c.get("detail") or ", ".join(str(m) for m in (c.get("matches") or [])[:3]) or ""
+            lines.append(f"[{mark}] {c['label']}" + (f": {what}" if what else ""))
+        missing = any(c["result"] == "not_found" for c in results.values())
+        note = (f"Automatic check {datetime.now(UTC):%d %b %Y %H:%M} UTC on {source}\n" + "\n".join(lines)
+                + ("\nProposed: GAP. A reviewer should confirm." if missing
+                   else "\nProposed: looks compliant. A second person confirms Compliant."))
+        old = (i.notes or "").split("Automatic check ")[0].strip()  # keep a person's own notes, replace the last auto note
+        i.notes = (old + "\n\n" if old else "") + note
+        i.status = "gap" if missing else "in_review"
     r.last_auto_check_at = datetime.now(UTC)
     audit.record(db, ctx.audit, "checklist.auto_checked", org_id=ctx.org_id, resource_type="compliance_review",
                  resource_id=r.id, after={"items_checked": checked, "source": source})

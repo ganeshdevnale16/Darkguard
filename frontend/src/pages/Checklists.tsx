@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { blobUrl, del, download, get, patch, post, upload } from "../api";
 import { useAuth } from "../auth";
@@ -222,6 +222,7 @@ function ItemCard({ item, reviewId, members, locked, onChange }: { item: any; re
   const { org, can, user } = useAuth();
   const cp = item.checkpoint;
   const [notes, setNotes] = useState(item.notes ?? "");
+  useEffect(() => { setNotes(item.notes ?? ""); }, [item.notes]); // e.g. after automatic checks wrote a note
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState<Record<string, string>>({});
   const a = useAction();
@@ -281,7 +282,7 @@ function ItemCard({ item, reviewId, members, locked, onChange }: { item: any; re
       </div>
       {!locked && (
         <div className="grid gap-2 border-t pt-2 md:grid-cols-3">
-          <Field label="Notes (required for Gap or N/A)"><textarea className="input h-16" value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== (item.notes ?? "") && can("checklist.contribute") && act(() => patch(base, { notes }))} /></Field>
+          <Field label="Notes (required for Gap or N/A)"><textarea className="input h-28 text-xs" value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== (item.notes ?? "") && can("checklist.contribute") && act(() => patch(base, { notes }))} /></Field>
           {can("checklist.manage") && (
             <Field label="Owner">
               <select className="input" value={item.owner_id ?? ""} onChange={(e) => act(() => patch(base, { owner_id: e.target.value || null }), "Owner set.")}>
