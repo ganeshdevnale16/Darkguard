@@ -311,7 +311,7 @@ def my_orgs(user: User = Depends(get_user), db: Session = Depends(get_db)):
         .where(Membership.user_id == user.id, Membership.status == "active", Organization.deleted_at.is_(None))
     ).all()
     return [{"id": str(o.id), "name": o.name, "org_type": o.org_type, "roles": m.role_codes, "plan": o.plan,
-             "status": o.status, "is_demo": o.is_demo} for m, o in rows]
+             "status": o.status, "is_demo": o.is_demo, "hidden_nav": o.hidden_nav or []} for m, o in rows]
 
 
 @me_router.get("/sessions")

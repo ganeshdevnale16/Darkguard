@@ -146,6 +146,20 @@ def test_demo_workspace_lifecycle(client):
     r = u.c.get(f"/api/v1/orgs/{org}/evidence/{eid}/content", headers=u.h())
     assert r.status_code == 410 and "no longer stored" in r.text
 
+    # demo scans accept any URL (recorded pages are replayed)
+    web = next(a for a in u.get(f"/orgs/{org}/assets").json() if a["identifier"] == "desknest-demo.vercel.app")
+    r = u.post(f"/orgs/{org}/scans", {"asset_id": web["id"], "scan_type": "single_url", "use_ai": False,
+                                      "target_urls": ["https://www.example-shop.in/any/product"]})
+    assert r.status_code == 201, r.text
+    assert u.get(f"/orgs/{org}/scans/{r.json()['id']}").json()["state"] == "completed"
+
+    # organization setting: hide menu items for everyone
+    r = u.patch(f"/orgs/{org}", {"hidden_nav": ["/quick-check", "/quick-check"]})
+    assert r.status_code == 200 and r.json()["hidden_nav"] == ["/quick-check"], r.text
+    assert next(o for o in u.get("/me/orgs").json() if o["id"] == org)["hidden_nav"] == ["/quick-check"]
+    assert u.patch(f"/orgs/{org}", {"hidden_nav": ["/audit"]}).status_code == 422
+    assert u.patch(f"/orgs/{org}", {"hidden_nav": []}).json()["hidden_nav"] == []
+
     # Quick Check in the demo workspace never opens live sites and never fails
     for link in ("https://www.flipkart.com/some-product/p/itm123", "https://www.amazon.in/dp/B0G93D3WYN",
                  "https://www.meesho.com/x/p/1", "https://www.dailyobjects.com/anything"):

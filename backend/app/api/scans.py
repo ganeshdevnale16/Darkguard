@@ -86,10 +86,14 @@ def start_scan(body: ScanIn, ctx: OrgContext = Depends(require("scan.start")), d
         return _start_listing_scan(body, asset, ctx, db)
     if body.listing_ids:
         raise HTTPException(422, "listing_ids can only be used with a marketplace asset")
+    from app.models import Organization
+
+    demo = bool(db.get(Organization, ctx.org_id).is_demo)
     for u in body.target_urls:
         from app.scanner.ssrf import host_allowed, normalise_host
 
-        if not host_allowed(normalise_host(u), [asset.identifier]):
+        # Demo workspaces replay the recorded DeskNest pages, so any URL is accepted there.
+        if not demo and not host_allowed(normalise_host(u), [asset.identifier]):
             raise HTTPException(422, f"target URL is not on the asset's domain: {u}")
     config = body.model_dump(mode="json", exclude={"asset_id", "scan_type", "framework"})
     scan = create_scan_job(db, ctx.org_id, asset, scan_type=body.scan_type, config=config, user_id=ctx.user_id,

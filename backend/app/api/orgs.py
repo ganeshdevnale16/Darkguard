@@ -68,13 +68,19 @@ class OrgPatch(BaseModel):
     phone: str | None = None
     retention_months: int | None = Field(default=None, ge=12, le=84)
     risk_weights: dict | None = None
+    hidden_nav: list[str] | None = None  # menu paths to hide, e.g. ["/quick-check"]
+
+
+# Menu items an organization may hide (Overview, Organization and settings pages always stay visible).
+HIDEABLE_NAV = {"/assets", "/marketplaces", "/quick-check", "/scans", "/findings", "/checklists", "/evidence",
+                "/remediation", "/reports", "/notifications"}
 
 
 def org_out(o: Organization) -> dict:
     return {k: getattr(o, k) for k in ("id", "name", "legal_name", "org_type", "industry", "country", "address",
                                        "gstin", "primary_contact", "compliance_contact", "email", "phone", "plan",
                                        "status", "verification_status", "retention_months", "risk_weights",
-                                       "is_demo", "created_at")}
+                                       "is_demo", "hidden_nav", "created_at")}
 
 
 @router.post("/orgs", status_code=201)
@@ -106,6 +112,13 @@ def get_org(ctx: OrgContext = Depends(require("dashboard.view")), db: Session = 
 def update_org(body: OrgPatch, ctx: OrgContext = Depends(require("org.edit")), db: Session = Depends(get_db)):
     org = db.get(Organization, ctx.org_id)
     changes = body.model_dump(exclude_unset=True)
+    if changes.get("hidden_nav") is not None:
+        bad = set(changes["hidden_nav"]) - HIDEABLE_NAV
+        if bad:
+            raise HTTPException(422, f"these menu items cannot be hidden: {sorted(bad)}")
+        changes["hidden_nav"] = sorted(set(changes["hidden_nav"]))
+    elif "hidden_nav" in changes:
+        changes["hidden_nav"] = []
     before = {k: getattr(org, k) for k in changes}
     for k, v in changes.items():
         setattr(org, k, v)

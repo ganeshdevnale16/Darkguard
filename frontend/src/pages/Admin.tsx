@@ -325,6 +325,48 @@ export function Subscription() {
   );
 }
 
+/** Menu items an organization can hide (must match HIDEABLE_NAV in the API). */
+const HIDEABLE_NAV: [string, string][] = [
+  ["/assets", "Digital Assets"], ["/marketplaces", "Marketplace Monitor"], ["/quick-check", "Quick Check"],
+  ["/scans", "Scan Engine"], ["/findings", "Findings"], ["/checklists", "Product Checklists"], ["/evidence", "Evidence"],
+  ["/remediation", "Fix tracker"], ["/reports", "Reports"], ["/notifications", "Notifications"],
+];
+
+function MenuVisibility() {
+  const { org, can, reloadOrgs } = useAuth();
+  const [hidden, setHidden] = useState<string[]>(org?.hidden_nav ?? []);
+  useEffect(() => { setHidden(org?.hidden_nav ?? []); }, [org?.id, (org?.hidden_nav ?? []).join()]);
+  const a = useAction();
+  const manage = can("org.edit");
+  const changed = hidden.slice().sort().join() !== (org?.hidden_nav ?? []).slice().sort().join();
+  return (
+    <div className="card space-y-3 text-sm">
+      <div>
+        <h2 className="font-semibold text-navy">Menu items</h2>
+        <p className="text-xs text-slate-500">Choose which sections appear in the left menu for everyone in this organization. Hiding only removes the menu item; no data is deleted, and you can show it again any time.</p>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {HIDEABLE_NAV.map(([to, label]) => (
+          <label key={to} className="flex items-center gap-2">
+            <input type="checkbox" disabled={!manage} checked={!hidden.includes(to)}
+              onChange={(e) => setHidden(e.target.checked ? hidden.filter((x) => x !== to) : [...hidden, to])} />
+            <span className={hidden.includes(to) ? "text-slate-400 line-through" : ""}>{label}</span>
+            {hidden.includes(to) && <span className="text-xs text-slate-400">hidden</span>}
+          </label>
+        ))}
+      </div>
+      <ErrorBox error={a.error} />
+      <Success message={a.ok} />
+      {manage ? (
+        <div className="flex gap-2">
+          <button className="btn" disabled={!changed || a.busy} onClick={() => a.run(async () => { await patch(`/orgs/${org!.id}`, { hidden_nav: hidden }); await reloadOrgs(); }, "Menu updated.")}>Save menu</button>
+          {changed && <button className="btn-ghost" onClick={() => setHidden(org?.hidden_nav ?? [])}>Undo</button>}
+        </div>
+      ) : <p className="text-xs text-slate-500">Only organization owners and admins can change the menu.</p>}
+    </div>
+  );
+}
+
 export function OrganizationPage() {
   const { org, can } = useAuth();
   const d = useLoad(() => get(`/orgs/${org!.id}`), [org?.id]);
@@ -347,6 +389,7 @@ export function OrganizationPage() {
           {["name", "legal_name", "org_type", "industry", "country", "gstin", "address", "email", "compliance_contact", "plan", "status", "verification_status", "retention_months"].map((k) => <div key={k}><span className="text-slate-500">{k.replace(/_/g, " ")}:</span> {String(o[k] ?? "—")}</div>)}
         </div>
       )}
+      <MenuVisibility />
     </Page>
   );
 }

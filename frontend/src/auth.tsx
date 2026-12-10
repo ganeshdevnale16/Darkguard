@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { get, post, refresh, setAccessToken, setSignedOutHandler } from "./api";
 
 export type User = { id: string; email: string; full_name: string; mfa_enabled: boolean; is_platform_admin: boolean };
-export type Org = { id: string; name: string; org_type: string; roles: string[]; plan: string; status: string; is_demo?: boolean };
+export type Org = { id: string; name: string; org_type: string; roles: string[]; plan: string; status: string; is_demo?: boolean; hidden_nav?: string[] };
 type Role = { code: string; name: string; permissions: string[] };
 
 type AuthState = {

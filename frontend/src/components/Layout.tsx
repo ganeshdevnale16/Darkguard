@@ -53,7 +53,8 @@ export default function Layout() {
   const { user, org, orgs, selectOrg, can, signOut, accessError } = useAuth();
   const nav = useNavigate();
   const { pathname } = useLocation();
-  const allowed = (n: Item) => !n.perm || can(n.perm);
+  const hidden = new Set(org?.hidden_nav ?? []); // menu items the organization chose to hide
+  const allowed = (n: Item) => (!n.perm || can(n.perm)) && !hidden.has(n.to);
   const tabs = SETTINGS_TABS.filter(allowed);
   const inSettings = tabs.some((t) => pathname === t.to);
   const link = (active: boolean) => `block rounded border-l-4 px-3 py-1.5 text-sm ${active ? "border-gold bg-white/10 font-medium text-white" : "border-transparent hover:bg-white/5"}`;

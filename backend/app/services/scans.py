@@ -18,7 +18,9 @@ def create_scan_job(db: Session, org_id, asset: DigitalAsset, *, scan_type: str,
                     framework: str | None = None, retest_of=None) -> ScanJob:
     if scan_type not in SCAN_TYPES:
         raise HTTPException(422, f"scan_type must be one of {sorted(SCAN_TYPES)}")
-    if asset.authorization_status != "verified":
+    from app.models import Organization
+
+    if asset.authorization_status != "verified" and not db.get(Organization, org_id).is_demo:
         raise HTTPException(409, "verify ownership of this asset before scanning it")
     if asset.asset_type in ("android_app", "ios_app"):
         raise HTTPException(422, "mobile app scanning (Appium) is not available in this release")
