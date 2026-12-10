@@ -221,7 +221,7 @@ export function Marketplaces() {
   const spec = (catalog.data ?? []).find((c: any) => c.marketplace === m);
   const act = (fn: () => Promise<unknown>, msg?: string) => a.run(async () => { await fn(); list.reload(); }, msg);
   return (
-    <Page title="Marketplace Monitor" subtitle="Only permitted access: official seller APIs with your credentials, manual evidence, or authorised public-page scans. No CAPTCHA or login bypass.">
+    <Page title="Marketplace Monitor" subtitle="Your product listings (SKUs) on Amazon, Flipkart, Meesho, Myntra and other marketplaces. Connect a seller account here; its listings are checked in Product Checklists and Scan Engine. Your own website goes in Digital Assets.">
       <form className="card grid gap-3 md:grid-cols-3" onSubmit={(e) => { e.preventDefault(); act(async () => {
         const settings: any = {}; const credentials: any = {};
         spec.settings.forEach((k: string) => { if (vals[k]) settings[k] = k === "sku_ids" ? vals[k].split(",").map((s) => s.trim()) : vals[k]; });

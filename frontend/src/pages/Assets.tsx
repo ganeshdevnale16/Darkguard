@@ -4,20 +4,28 @@ import { del, get, patch, post, put, upload } from "../api";
 import { useAuth } from "../auth";
 import { Badge, Empty, ErrorBox, Field, Loading, Page, Success, Table, fmtDate, useAction, useLoad } from "../components/ui";
 
-const TYPES = ["ecommerce_website", "corporate_website", "landing_page", "web_application", "subscription_platform", "checkout_page", "customer_portal", "marketplace_storefront", "android_app", "ios_app"];
+// Marketplace storefronts are created and managed from Marketplace Monitor, so they are not offered or listed here.
+const TYPES = ["ecommerce_website", "corporate_website", "landing_page", "web_application", "subscription_platform", "checkout_page", "customer_portal", "android_app", "ios_app"];
 
 export function Assets() {
   const { org, can } = useAuth();
   const list = useLoad(() => get(`/orgs/${org!.id}/assets`), [org?.id]);
   const [open, setOpen] = useState(false);
+  const own = (list.data ?? []).filter((a: any) => a.asset_type !== "marketplace_storefront");
+  const marketplaceCount = (list.data ?? []).length - own.length;
   return (
-    <Page title="Digital Assets" subtitle="Websites and apps you are authorised to test. Ownership must be verified before scanning."
+    <Page title="Digital Assets" subtitle="Your own websites and apps (on your domain) that DarkGuard scans for dark patterns. Ownership must be verified before scanning."
       actions={can("asset.create") && <button className="btn" onClick={() => setOpen(!open)}>{open ? "Close" : "Add asset"}</button>}>
       {open && <NewAsset onDone={() => { setOpen(false); list.reload(); }} />}
+      <p className="rounded-md bg-mist p-3 text-sm text-charcoal">
+        Selling on Amazon, Flipkart, Meesho or Myntra? Those product listings are checked in{" "}
+        <Link className="font-medium text-deepgreen hover:underline" to="/marketplaces">Marketplace Monitor</Link>
+        {marketplaceCount > 0 && <> ({marketplaceCount} connected)</>}, not here.
+      </p>
       <ErrorBox error={list.error} onRetry={list.reload} />
-      {list.loading ? <Loading /> : !list.data?.length ? <Empty title="No assets registered">Add your first website to start monitoring.</Empty> : (
+      {list.loading ? <Loading /> : !own.length ? <Empty title="No websites or apps registered">Add your first website to start monitoring.</Empty> : (
         <Table head={["Name", "Type", "Domain / app", "Authorisation", "Frequency", "Last scanned", "Brand / unit"]}>
-          {list.data.map((a: any) => (
+          {own.map((a: any) => (
             <tr key={a.id} className="hover:bg-mist">
               <td className="td"><Link className="font-medium text-navy hover:underline" to={`/assets/${a.id}`}>{a.name}</Link></td>
               <td className="td">{a.asset_type.replace(/_/g, " ")}</td>

@@ -80,7 +80,7 @@ def dashboard(ctx: OrgContext = Depends(require("dashboard.view")), db: Session 
     posture = round(100 * (1 - high / total), 1) if total else None
     return {
         "period": {"from": date_from, "to": date_to},
-        "kpis": {"assets": sum(n for _, n in assets), "websites": sum(n for t, n in assets if t not in
+        "kpis": {"assets": sum(n for t, n in assets if t != "marketplace_storefront"), "websites": sum(n for t, n in assets if t not in
                                                                       ("android_app", "ios_app", "marketplace_storefront")),
                  "applications": sum(n for t, n in assets if t in ("android_app", "ios_app")), "marketplaces": mkts,
                  "scans": sum(scans.values()), "scans_completed": done, "scans_failed": failed,
